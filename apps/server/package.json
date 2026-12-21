@@ -5,9 +5,17 @@
   "type": "module",
   "scripts": {
     "dev": "node --env-file=../../.env --watch src/index.js",
+    "migrate": "node --env-file=../../.env src/migrate.js",
     "test": "node --test"
   },
   "dependencies": {
-    "fastify": "^5.0.0"
+    "@krikbuzz/shared": "1.0.0",
+    "@krikbuzz/store": "1.0.0",
+    "argon2": "^0.44.0 || ^0.45.0",
+    "fastify": "^5.0.0",
+    "jsonwebtoken": "^9.0.0"
+  },
+  "devDependencies": {
+    "pg": "^8.0.0"
   }
 }

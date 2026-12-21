@@ -89,3 +89,15 @@ button.quiet { background: none; color: inherit; text-decoration: underline; pad
 .top h1 { margin-right: auto; }
 .top button { white-space: nowrap; }
 @media (max-width: 479px) { .account span { display: none; } .top .wrap { gap: 8px; } }
+
+/* Log in */
+.auth { max-width: 520px; padding-block: 32px; }
+.auth section { display: grid; gap: 16px; }
+form { display: grid; gap: 16px; }
+label { display: grid; gap: 4px; font-weight: 700; }
+input {
+  width: 100%; min-height: 48px; padding: 8px 12px; font: inherit; color: inherit;
+  background: var(--field); border: 2px solid var(--line); border-radius: 10px;
+}
+.error { color: var(--error); }
+.notice { padding: 64px var(--gutter); text-align: center; display: grid; gap: 6px; }
