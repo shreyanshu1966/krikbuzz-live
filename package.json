@@ -1,0 +1,16 @@
+{
+  "name": "krikbuzz-live",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "dev:services": "docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres redis",
+    "migrate": "npm run migrate -w apps/server",
+    "dev:server": "npm run dev -w apps/server",
+    "dev:worker": "npm run dev -w apps/worker",
+    "dev:web": "npm run dev -w apps/web",
+    "test": "npm test --workspaces --if-present",
+    "build": "npm run build -w apps/web"
+  }
+}

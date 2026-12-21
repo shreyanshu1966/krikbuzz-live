@@ -1,0 +1,91 @@
+:root {
+  color-scheme: light dark;
+
+  /* Brand colours. See the logo files in /public. */
+  --dusk: #2b1140;
+  --dusk-2: #3a1c52;     /* panels on dusk */
+  --night: #1b0a29;
+  --flannel: #fff6ec;
+  --lilac: #d9c9e3;      /* quiet text on dusk */
+  --pink-ball: #ff4f8b;  /* always with dusk text on it, never white */
+  --floodlight: #ffc83d; /* sixes, leaders */
+  --outfield: #5fe0b0;   /* fours, live, correct */
+
+  /* What each colour is used for, in light and dark mode */
+  --bg: light-dark(var(--flannel), var(--night));
+  --ink: light-dark(var(--dusk), var(--flannel));
+  --quiet: light-dark(#5f486d, #c3aed0);
+  --line: light-dark(#e6d6dc, #3a1c52);
+  --field: light-dark(#ffffff, #241034);  /* input and panel ground */
+  --dot-ball: light-dark(#ead9e6, #4a2c60);
+  --error: light-dark(#c4124f, #ff8fb4);
+
+  --display: 'Baloo 2', system-ui, sans-serif;
+  --gutter: clamp(16px, 3vw, 40px);
+}
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.5 Mukta, system-ui, sans-serif; overflow-x: clip; }
+.wrap { max-width: 1280px; margin-inline: auto; padding-inline: var(--gutter); }
+h1, h2, h3, p { margin: 0; }
+h2 { font: 700 24px/1.2 var(--display); }
+h3 { font: 700 18px/1.3 var(--display); }
+.quiet-text { color: var(--quiet); }
+.skip { position: absolute; left: 12px; top: -60px; z-index: 10; padding: 10px 16px; border-radius: 10px; background: var(--floodlight); color: var(--dusk); font-weight: 700; }
+.skip:focus { top: 12px; }
+#match:focus { outline: none; }
+.offline { padding: 10px var(--gutter); background: var(--floodlight); color: var(--dusk); text-align: center; }
+.loading::before { content: ''; display: block; width: 36px; height: 36px; margin: 0 auto 12px; border-radius: 50%; background: var(--pink-ball); }
+@media (prefers-reduced-motion: no-preference) {
+  .loading::before { animation: bounce 0.9s ease-in-out infinite alternate; }
+  @keyframes bounce { from { transform: translateY(0); } to { transform: translateY(-14px); } }
+}
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+:focus-visible { outline: 3px solid var(--error); outline-offset: 2px; }
+
+button {
+  min-height: 44px; padding: 8px 18px; border: 0; border-radius: 22px; cursor: pointer;
+  font: 700 18px/1.2 var(--display); color: var(--dusk); background: var(--pink-ball);
+}
+button:disabled { opacity: 0.6; cursor: wait; }
+button.ghost { background: none; color: inherit; border: 2px solid currentColor; padding-block: 6px; }
+button.quiet { background: none; color: inherit; text-decoration: underline; padding-inline: 0; }
+
+/* Header and footer */
+.top { background: var(--dusk); color: var(--flannel); }
+.top .wrap { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-block: 10px; }
+.top h1 .home { display: block; border-radius: 8px; color: inherit; }
+.top h1 .logo { display: block; overflow: visible; color: #fff6ec; }
+
+/* Logo intro, once per page load: stumps rise, K is drawn, the ball flies in and
+   knocks the bails off, then "rikbuzz" slides in. Hovering the logo spins the ball. */
+.logo-ball { fill: #ff4f8b; transform-box: fill-box; transform-origin: center; animation: logo-ball 900ms cubic-bezier(.3, .7, .4, 1) 450ms both; }
+.logo-stumps { transform-box: fill-box; transform-origin: bottom; animation: logo-rise 420ms cubic-bezier(.2, .9, .3, 1.2) both; }
+.logo-k { stroke-dasharray: 1; animation: logo-draw 420ms ease-out 250ms both; }
+.logo-bail { transform-box: fill-box; transform-origin: center; }
+.logo-bail.left { animation: logo-bail-left 700ms cubic-bezier(.2, .8, .3, 1) 760ms both; }
+.logo-bail.right { animation: logo-bail-right 700ms cubic-bezier(.2, .8, .3, 1) 760ms both; }
+.logo-letters { animation: logo-letters 500ms cubic-bezier(.2, .8, .3, 1) 900ms both; }
+.top h1:hover .logo-ball { animation: logo-spin 600ms ease-in-out; }
+
+@keyframes logo-rise { from { transform: scaleY(0); } }
+@keyframes logo-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes logo-ball {
+  0% { transform: translate(140px, -30px) scale(.6); opacity: 0; }
+  20% { opacity: 1; }
+  45% { transform: translate(-36px, -4px) scale(1); }          /* hits the bails */
+  75% { transform: translate(4px, -6px); }                      /* bounces back */
+  100% { transform: none; }
+}
+@keyframes logo-bail-left { 40% { transform: translate(-3px, -9px) rotate(-35deg); } 100% { transform: none; } }
+@keyframes logo-bail-right { 40% { transform: translate(3px, -10px) rotate(40deg); } 100% { transform: none; } }
+@keyframes logo-letters { from { opacity: 0; transform: translateX(-10px); } }
+@keyframes logo-spin { 50% { transform: translateY(-4px) rotate(180deg) scale(1.15); } to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .logo *, .top h1:hover .logo-ball { animation: none !important; }
+}
+.top :focus-visible, .hero :focus-visible, .tabs :focus-visible { outline-color: var(--floodlight); }
+.account { display: flex; align-items: center; gap: 12px; }
+.top h1 { margin-right: auto; }
+.top button { white-space: nowrap; }
+@media (max-width: 479px) { .account span { display: none; } .top .wrap { gap: 8px; } }
