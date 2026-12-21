@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Krikbuzz Live build plan</title>
+<meta name="claude:search" content="A build plan for Krikbuzz Live, a real-time cricket match centre with AI. Covers the seven-day schedule, architecture diagram, reconnect protocol, data model, prediction rules, AI guardrails, API contract, tests, risks and submission checklist. Outfield green with cricket balls marking the days. Also a project plan, technical design or roadmap.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0b1a12);--ink:light-dark(#12211a,#eaf3ed);--soft:light-dark(#4b5d53,#a9bdb1);--line:light-dark(#cfdcd3,#2b4536);--field:light-dark(#0e5a35,#0a3d25);--tint:light-dark(#e6f2ea,#12291d);--red:light-dark(#b5202f,#ff7a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed","Arial Narrow",sans-serif;line-height:1.08;margin:0;text-wrap:balance}
+h1{font-size:clamp(34px,5vw,52px)}h2{font-size:clamp(28px,3.4vw,38px);margin-bottom:14px}h3{font-size:22px;margin-bottom:6px}
+p{margin:0 0 12px;max-width:68ch}ul,ol{margin:0 0 12px;padding-left:20px}li{margin-bottom:7px;max-width:68ch}
+a{color:inherit}a:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+code{font:14px/1.5 ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+.band{padding:clamp(32px,4vw,60px) max(5vw,16px)}.in{max-width:1240px;margin:auto}
+.field{background:var(--field);color:#fff}.tint{background:var(--tint)}
+.field p{font-size:18px;margin-top:14px}
+#over{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:16px;margin:34px 0 0;padding:0;list-style:none}
+#over li{margin:0}#over svg{width:100%;max-width:118px;display:block;margin-bottom:10px}
+#over b{display:block;font:700 21px/1.1 "Barlow Condensed",sans-serif}#over span{font-size:15px;line-height:1.35;display:block;margin-top:4px}
+nav{background:var(--bg);border-bottom:1px solid var(--line);z-index:2}
+nav div{display:flex;gap:4px;max-width:1240px;margin:auto}nav a{padding:12px 10px;text-decoration:none;font-weight:600;font-size:15px;white-space:nowrap}
+.scroll{overflow-x:auto}.scroll a{flex:none}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 48px}.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 40px}
+table{width:100%;border-collapse:collapse}th,td{text-align:start;vertical-align:top;padding:10px 14px 10px 0;border-bottom:1px solid var(--line)}th{font-size:14px;color:var(--soft)}
+figure{margin:0}figure svg{display:block;width:100%;min-width:760px;height:auto}figcaption{color:var(--soft);font-size:15px;margin-top:10px;max-width:75ch}
+.big{font:700 46px/1 "Barlow Condensed",sans-serif;color:var(--red);display:block;margin-bottom:6px}
+.note{color:var(--soft);font-size:15px}
+#days article{display:grid;grid-template-columns:190px minmax(0,1fr) minmax(0,.7fr);gap:8px 32px;padding:20px 0;border-top:1px solid var(--line)}
+#days .gate{font-weight:500}#days .gate b{color:var(--red);display:block}
+@media(min-width:900px){nav{position:sticky;top:0}}
+@media(max-width:860px){#over{grid-template-columns:repeat(4,minmax(0,1fr))}.two,.three,#days article{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:480px){#over{grid-template-columns:repeat(2,minmax(0,1fr))}#over svg{max-width:76px}}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0 3px 7em}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--soft)}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])'))c.dataset.l=c.closest('table').rows[0].cells[c.cellIndex]?.textContent||''}).observe(document,{childList:true,subtree:true})</script>
+</head><body>
+<header class="band field"><div class="in">
+<h1>Krikbuzz Live: get the live link up on day one, prove realtime by Wednesday</h1>
+<p>Build one plain JavaScript codebase, with React on the front, and run it on your own server, with two WebSocket instances from the start. Realtime carries the most core points (20) and is tested on your live link, so it comes before AI and polish. Sunday is kept free of new features.</p>
+<ol id="over"></ol>
+</div></header>
+<nav class="scroll" aria-label="Sections"><div>
+<a href="#decide">Decide</a><a href="#arch">Architecture</a><a href="#realtime">Realtime</a><a href="#data">Data</a><a href="#play">Predictions and chat</a><a href="#ai">AI</a><a href="#api">API</a><a href="#ui">Screens</a><a href="#schedule">Schedule</a><a href="#tests">Tests</a><a href="#risks">Risks</a><a href="#walk">Walkthrough</a><a href="#submit">Submit</a>
+</div></nav>
+<main>
+<section class="band" id="decide"><div class="in"><h2>One choice is still open: the LLM provider</h2><div class="two">
+<div><h3>Server: settled</h3><p>You already have one. It must stay up until 31 January, run Docker, allow long-lived WebSocket connections and have a domain with HTTPS. Check it has about 2 GB of free memory for the two app instances, worker, Postgres and Redis.</p></div>
+<div><h3>LLM key: needed by Friday</h3><p>Groq's docs currently list <a href="https://console.groq.com/docs/rate-limits.md">100 requests a day</a> per chat model, and the demo bowls about 34,560 balls a day. Use a low-cost paid model through OpenRouter or Gemini, with a hard spending cap, and keep Groq as the fallback. Check the limits shown in your own account first.</p></div>
+<div><h3>AI tools: allowed, but know every line</h3><p>The rules allow any AI tool. A 20-minute walkthrough of your code is half the marks, equal to the project itself. Keep the code small and plain, and end each day by explaining that day's code aloud without notes.</p></div>
+<div><h3>Choose the first bonus</h3><p>Recommended: the installable app with an offline scorecard. It needs no outside service and shows well on a phone. Then add voice for "Ask the match", then wicket notifications. The brief offers +30 for "any bonus feature, working live", so one that works beats three that nearly do.</p></div>
+</div></div></section>
+
+<section class="band tint" id="arch"><div class="in"><h2>One worker bowls, two hubs broadcast</h2>
+<figure><div class="scroll"><svg viewBox="0 0 960 400" role="img" aria-label="The worker saves each ball in Postgres, then publishes it to Redis, which passes it to two app instances that send it to fans through Caddy" font-family="Barlow,sans-serif" font-size="14" fill="currentColor">
+<defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L8 4L0 8z" fill="currentColor"/></marker><marker id="r" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8z" style="fill:var(--red)"/></marker></defs>
+<g style="fill:var(--bg)" stroke="currentColor" stroke-width="1.5"><rect x="10" y="150" width="120" height="70" rx="6"/><rect x="210" y="150" width="120" height="70" rx="6"/><rect x="420" y="70" width="150" height="70" rx="6"/><rect x="420" y="230" width="150" height="70" rx="6"/><rect x="670" y="150" width="110" height="70" rx="6"/><rect x="840" y="150" width="110" height="70" rx="6"/><rect x="670" y="310" width="110" height="70" rx="6"/><rect x="840" y="310" width="110" height="70" rx="6"/></g>
+<g text-anchor="middle" font-weight="600"><text x="70" y="181">Fans</text><text x="270" y="181">Caddy</text><text x="495" y="101">App A</text><text x="495" y="261">App B</text><text x="725" y="181">Redis</text><text x="895" y="181">Worker</text><text x="725" y="341">Postgres</text><text x="895" y="341">LLM</text></g>
+<g text-anchor="middle" font-size="13"><text x="70" y="201">React app</text><text x="270" y="201">HTTPS, routing</text><text x="495" y="121">API and WebSocket</text><text x="495" y="281">API and WebSocket</text><text x="725" y="201">pub/sub</text><text x="895" y="201">simulator, AI</text><text x="725" y="361">all records</text><text x="895" y="361">paid + fallback</text></g>
+<g stroke="currentColor" stroke-width="1.5" fill="none"><path d="M570 285L664 334" marker-end="url(#a)"/><path d="M910 220V304" marker-end="url(#a)"/></g>
+<g style="stroke:var(--red)" stroke-width="2.5" fill="none"><path d="M855 220L778 304" marker-end="url(#r)"/><path d="M840 185H786" marker-end="url(#r)"/><path d="M670 170L576 116" marker-end="url(#r)"/><path d="M670 200L576 252" marker-end="url(#r)"/><path d="M420 115L336 165" marker-end="url(#r)"/><path d="M420 255L336 205" marker-end="url(#r)"/><path d="M210 185H136" marker-end="url(#r)"/></g>
+<g font-size="13" text-anchor="middle"><text x="786" y="262">1 save</text><text x="812" y="142">2 publish</text><text x="640" y="122">3 fan out</text><text x="172" y="174">4 ball</text><text x="594" y="330">replay</text><text x="935" y="266">prompts</text></g>
+</svg></div><figcaption>The red path is one ball. It is saved before it is published, so anything a fan sees can be replayed. The LLM is off that path, so a slow model cannot delay a ball. Questions and chat checks also call the LLM, from the app instances.</figcaption></figure>
+<div class="three" style="margin-top:32px">
+<div><h3>Stack</h3><p>React with Vite, Fastify, <code>ws</code>, Postgres, Redis and Docker Compose. One language, one origin, and shared validation rules in place of TypeScript.</p></div>
+<div><h3>Repository</h3><p><code>apps/web</code>, <code>apps/server</code> (API and hub), <code>apps/worker</code> (simulator, scoring, AI jobs), <code>packages/engine</code> (pure cricket rules), <code>packages/shared</code> (validation) and <code>tests</code>.</p></div>
+<div><h3>Deploy</h3><p>GitHub Actions runs the tests and builds the images, and the server only pulls them. Every container restarts itself. Add swap, a nightly database dump and an uptime alert.</p></div>
+</div></div></section>
+
+<section class="band" id="realtime"><div class="in"><h2>No ball is missed, repeated or out of order</h2><div class="two">
+<div><h3>When a fan connects with <code>since=N</code></h3><ol><li>Add the socket to the match and hold its live balls in a buffer.</li><li>Read every ball after N from Postgres and send them in order.</li><li>Send the buffered balls, skipping any <code>seq</code> already sent.</li><li>Switch the socket to live.</li></ol><p>Subscribing before reading closes the gap in which a ball could slip past.</p></div>
+<div><h3>When something fails</h3><ul><li><b>Redis drops a message.</b> The hub sees a jump in <code>seq</code>, or no ball for 4 seconds, and reads the missing balls from Postgres.</li><li><b>The worker restarts.</b> It rebuilds the match from stored balls and carries on. A Postgres advisory lock lets only one worker bowl.</li><li><b>A phone goes quiet.</b> Ping every 20 seconds and close dead sockets. Drop a socket whose send buffer grows too large; it can reconnect and replay.</li><li><b>Everyone reconnects at once.</b> Clients back off with random delay, and hubs answer recent replays from memory.</li></ul></div>
+<div><h3><code>seq</code> never restarts</h3><p>The demo loops into a new match cycle, but its sequence keeps climbing. If it went back to 1, a returning fan's saved position would be wrong.</p></div>
+<div><h3>Bowl every 2.5 seconds, with no breaks</h3><p>The brief says at least one ball every 3 seconds, so the gaps between overs and innings must obey it too. A two-innings cycle then takes roughly 10 minutes.</p></div>
+</div></div></section>
+
+<section class="band tint" id="data"><div class="in"><h2>Balls are the record; the scorecard is worked out from them</h2>
+<table class="stack"><thead><tr><th>Table</th><th>Holds</th><th>Rule that protects it</th></tr></thead><tbody id="tables"></tbody></table>
+<div class="two" style="margin-top:28px"><div><h3>Scoring rules to unit test</h3><ul><li>Wides and no-balls add runs but do not count as legal balls.</li><li>Byes and leg byes go to the team, not the batter or bowler.</li><li>A run-out is not credited to the bowler.</li><li>Strike changes on odd runs and at the end of the over.</li><li>An innings ends at 20 overs, 10 wickets or when the target is passed.</li><li>Run rate is runs ÷ (legal balls ÷ 6), and is 0 before the first legal ball.</li></ul></div>
+<div><h3>Keep the feed small</h3><p>At this pace the demo would store about 1.4 million balls by 31 January. Keep the current cycle and the last three; delete older balls, but keep predictions and points.</p><p>If a fan asks for a <code>seq</code> older than that, send everything still kept, and give the oldest available <code>seq</code> in the socket's opening message. Document this limit in the README.</p></div></div>
+</div></section>
+
+<section class="band" id="play"><div class="in"><h2>The server decides when predictions lock</h2><div class="two">
+<div><h3>Predictions</h3><ul><li>Fans predict the next over while the current one is bowled. The window lasts about 15 seconds.</li><li>Saving a prediction and starting an over take the same database lock, so a late prediction cannot get in.</li><li>A locked over or a second prediction returns 409; an unknown bucket returns 400.</li><li>The over total includes extras. Score 10 for the right bucket and 3 for a neighbouring one, which is how this plan reads "the next one".</li><li>Scoring can run twice without paying twice. Leaderboard changes are pushed over the socket.</li></ul></div>
+<div><h3>Awkward cases to decide now</h3><ul><li><b>Looping match.</b> Every cycle has an innings 1, over 1, so the unique key also includes the cycle.</li><li><b>Last over of a match.</b> Accept a prediction for over 1 of the next cycle.</li><li><b>Over never bowled.</b> Void the prediction with no points lost.</li><li><b>Innings ends mid-over.</b> Score on the runs made.</li><li><b>Over numbers.</b> Use the same numbering in ball messages, predictions and docs, and publish <code>nextOver</code> so nobody has to guess.</li></ul></div>
+<div><h3>Chat</h3><p>Check in this order: signed in (401), valid text (400), rate limit in Redis (429 on the sixth message in 10 seconds), then moderation (422). Only approved messages are saved and broadcast. Show text as text, never as HTML.</p></div>
+<div><h3>Moderation</h3><p>A local list catches clear abuse in English, Hindi and Hinglish, including disguised spellings. The LLM judges the rest with a 2-second limit. If it is down, allow messages that pass the list and log them for review.</p></div>
+</div></div></section>
+
+<section class="band tint" id="ai"><div class="in"><h2>The AI writes sentences; the database supplies the numbers</h2><div class="three">
+<div><span class="big">34,560</span><p>balls a day at one every 2.5 seconds. One model call for each is the obvious design, and it runs into cost or rate limits.</p></div>
+<div><span class="big">1,000</span><p>AI lines written ahead for combinations of delivery, shot and outcome, ten per call, with blanks for player names. Every ball gets a line at once.</p></div>
+<div><span class="big">0</span><p>numbers accepted from the model unless they appear in the facts it was given.</p></div></div>
+<div class="two" style="margin-top:24px">
+<div><h3>Commentary</h3><p>Wickets and boundaries get a fresh model call when fans are watching and the daily budget allows. Other balls use the prewritten AI lines, so explain this openly in <code>ARCHITECTURE.md</code>.</p><p>Commentary arrives as its own message, <code>"type": "commentary"</code> with a <code>ballSeq</code>, after the ball. A plain template is the last resort.</p></div>
+<div><h3>Ask the match</h3><ol><li>The model picks from a fixed list of queries, such as top scorer, bowling figures, score, run rate or last over. It never writes SQL.</li><li>The server runs that query on stored balls.</li><li>The model words the answer from the result only.</li><li>If the answer has a number or player not in the result, discard it and use a template.</li></ol><p>If no query fits, reply: "I can't answer that from this match's data." Simple keyword matching covers common questions when the model is down.</p></div>
+<div><h3>Innings summary</h3><p>When an innings ends, compute the key facts in code, ask for a summary with exactly three highlights, and apply the same number check. That covers G2 with little extra work.</p></div>
+<div><h3>Protect the budget</h3><p>Set separate daily limits for moderation, questions and commentary, in that order of priority. Limit questions per fan, set timeouts, and stop calling a failing provider for a minute before trying again.</p></div>
+</div></div></section>
+
+<section class="band" id="api"><div class="in"><h2>API contract, including the replies the brief leaves open</h2>
+<table class="stack"><thead><tr><th>Endpoint</th><th>Access</th><th>Behaviour to fix in tests</th></tr></thead><tbody id="routes"></tbody></table>
+<p class="note" style="margin-top:14px">Passwords are hashed with Argon2id, and tokens are signed and expire. The admin account is created from server settings and never committed. Keep per-IP limits generous: the graders' 50 clients may share one address.</p>
+</div></section>
+
+<section class="band tint" id="ui"><div class="in"><h2>One phone screen a fan can leave open</h2><div class="three">
+<div><h3>Always visible</h3><p>Score, wickets, overs, run rate, target, the two batters, the bowler and this over's balls. A small status shows live, reconnecting or offline.</p></div>
+<div><h3>Four tabs</h3><p>Feed, Predict (with leaderboard), Chat and Ask. On a wide screen the feed stays in the centre with predictions and chat beside it.</p></div>
+<div><h3>Every state designed</h3><p>Loading, empty, error, offline, signed out, prediction locked, message blocked and rate limited. Each says what happened and what to do.</p></div>
+<div><h3>Feels alive</h3><p>Distinct moments for four, six and wicket, plus a countdown to the prediction lock. Respect reduced-motion settings.</p></div>
+<div><h3>Accessible</h3><p>Full keyboard use, visible focus, labelled controls and strong contrast. Announce wickets and over ends to screen readers, not every ball.</p></div>
+<div><h3>Offline</h3><p>Cache the app and last scorecard, marked with its time. On return, reconnect from the last saved <code>seq</code>.</p></div>
+</div></div></section>
+
+<section class="band" id="schedule"><div class="in"><h2>Each day ends with something working on the live link</h2><div id="days"></div>
+<p class="note">If you fall behind, cut in this order: extra bonuses, then animations, then the innings summary. Don't cut the live load test or Sunday's buffer.</p></div></section>
+
+<section class="band tint" id="tests"><div class="in"><h2>Run the graders' tests before they do</h2>
+<table class="stack"><thead><tr><th>Area</th><th>Points</th><th>Proof before you submit</th></tr></thead><tbody id="score"></tbody></table></div></section>
+
+<section class="band" id="risks"><div class="in"><h2>What could cost you points</h2><div class="two" id="risk"></div></div></section>
+
+<section class="band tint" id="walk"><div class="in"><h2>Answers to practise for the walkthrough</h2><div class="three">
+<div><h3>How does a reconnecting fan catch up?</h3><p>The phone sends its last <code>seq</code>. The hub starts buffering live balls, replays the stored ones, sends the buffer without duplicates, then goes live.</p></div>
+<div><h3>How do you stop invented stats?</h3><p>The model never supplies a number. It picks an approved query, the database answers, and code rejects any number or name not in that result.</p></div>
+<div><h3>What breaks first at 100,000 fans?</h3><p>The two hubs on one small server. A 400-byte ball to 100,000 fans is 40 MB every 2.5 seconds, about 128 Mbit/s before overhead, sent in bursts.</p><p>Next is a mass reconnect hitting Postgres. Fix these with more hub machines, replay from memory, random reconnect delays and a separate managed database.</p></div>
+</div></div></section>
+
+<section class="band field" id="submit"><div class="in"><h2>Submit by 6 PM on Sunday 27 December</h2><div class="two"><ul>
+<li>The repo is public and was created after 12 AM on 21 December.</li><li>It has a <code>README.md</code> with setup, live link, contract and limits.</li><li>It has an <code>ARCHITECTURE.md</code> with the diagram, replay steps, AI checks and scaling answer.</li><li>Commits are small and spread across the week.</li></ul><ul>
+<li>No secrets anywhere in the Git history.</li><li>The live link works in a private window and on mobile data.</li><li>The server and LLM credit are paid through 31 January, with alerts on.</li><li>The three-line summary is under 600 characters. Links lock once you submit.</li></ul></div></div></section>
+</main>
+<script>{
+const $=i=>document.getElementById(i),rows=(i,a)=>$(i).innerHTML=a.map(r=>'<tr>'+r.map(c=>`<td>${c}</td>`).join('')+'</tr>').join('');
+const days=[
+['Mon 21','Live skeleton',['Create the public repo, Compose file and CI','Write the database schema','Sign up, log in and roles','Deploy with HTTPS'],'<code>/api/health</code> works on the public link; a fan gets 403 on the admin route.'],
+['Tue 22','Match engine',['Cricket rules as pure functions, with unit tests','Simulator with realistic outcomes and named players','Balls API, admin simulate and basic scoreboard'],'The demo runs overnight, and replaying every ball gives the same scorecard.'],
+['Wed 23','Realtime',['WebSocket hub, replay and Redis across two instances','Client reconnect','Load and failure tests'],'50 clients on the live link get every ball within 1 second, and catch up fully after a hub restart.'],
+['Thu 24','Predict and chat',['Prediction lock, scoring and leaderboard','Chat, rate limit and local abuse list','Both screens'],'100 simultaneous attempts by one fan save one prediction, and none after the lock.'],
+['Fri 25','AI',['Commentary lines and live calls','Ask the match and LLM moderation','Innings summary and budget limits'],'All 40 test questions pass; turning the LLM off does not slow the feed.'],
+['Sat 26','Polish and bonus',['All UI states, accessibility and phone testing','Offline scorecard, then voice if time allows','Draft the README and architecture notes'],'The scorecard opens in flight mode. Features freeze tonight.'],
+['Sun 27','Check and submit',['Full tests against the live link','Fix bugs only; finish the docs','Rehearse the walkthrough'],'Submitted by 6 PM, six hours before the deadline.']];
+$('over').innerHTML=days.map((d,i)=>`<li><svg viewBox="0 0 100 100" aria-hidden="true"><defs><radialGradient id="b${i}" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="${i<6?'#e2505a':'#fff'}"/><stop offset="1" stop-color="${i<6?'#8d1422':'#c9d4cd'}"/></radialGradient></defs><ellipse cx="54" cy="93" rx="36" ry="5" fill="#06301b"/><circle cx="50" cy="48" r="44" fill="url(#b${i})"/><g transform="rotate(${-24+i*14} 50 48)" fill="none" stroke="${i<6?'#ffe9dc':'#a32030'}"><path d="M50 4V92" stroke-width="2"/><path d="M43 7V89M57 7V89" stroke-width="4" stroke-dasharray="2 4"/></g></svg><b>${d[0]}</b><span>${d[1]}</span></li>`).join('');
+$('days').innerHTML=days.map(d=>`<article><h3>${d[0]}<br>${d[1]}</h3><ul>${d[2].map(x=>`<li>${x}</li>`).join('')}</ul><div class="gate"><b>Done when</b>${d[3]}</div></article>`).join('');
+rows('tables',[
+['users','Email, name, password hash, role','Unique email; a <code>role</code> sent at sign-up is ignored'],
+['matches','Teams, status, current cycle, last <code>seq</code>','Locked while a ball is added'],
+['balls','Cycle, innings, over, players, runs, extras, wicket, time','Unique match + <code>seq</code>; never edited'],
+['commentary','Ball <code>seq</code>, line, source (live, prewritten, template)','One per ball'],
+['predictions','Fan, cycle, innings, over, bucket, points','Unique fan + match + cycle + innings + over'],
+['chat_messages','Fan, match, text, time','Approved messages only'],
+['innings_summaries','Summary and three highlights','One per innings and cycle']]);
+rows('routes',[
+['<code>GET /api/health</code>','Public','Exactly <code>{"status":"ok"}</code>'],
+['<code>POST /api/auth/signup</code>, <code>/login</code>','Public','Token and user; 409 for a used email, 401 for a wrong login'],
+['<code>GET /api/matches</code>','Public','Always includes id <code>demo</code>, with score and <code>nextOver</code>'],
+['<code>GET /api/matches/:id/balls?since=</code>','Public','Balls with a higher <code>seq</code>, ascending; 404 for an unknown match'],
+['<code>/ws?matchId=&amp;since=</code>','Public','Replay, then live. Only ball messages carry <code>seq</code>'],
+['<code>POST …/predictions</code>','Signed in','201; 400 for bad input, 409 if locked or repeated'],
+['<code>GET …/leaderboard</code>','Public','Ranked by points, with a fixed tie-break'],
+['<code>POST …/chat</code>','Signed in','201; 429 over the limit, 422 for abuse'],
+['<code>POST …/ask</code>','Signed in','200 with <code>answer</code>, including refusals'],
+['<code>POST …/simulate</code>','Admin','401 without a token, 403 for a fan']]);
+rows('score',[
+['Realtime','20','50 clients for 10 minutes on the live link: no gaps, no repeats, slowest delivery under 1 second. Then disconnect clients and restart one hub, and check that every ball is recovered.'],
+['AI features','18','40 questions: answerable, unanswerable, misleading and prompt injection. Every number is checked against SQL.'],
+['Predictions','15','Race test at the lock, repeat scoring, and tests for every awkward case above.'],
+['Engineering','15','Contract tests in CI and against the live link; engine unit tests; both docs complete.'],
+['Live feed and data','12','Ten full simulated matches: batter runs plus extras equal the total, and replay equals the stored score.'],
+['Auth and roles','10','Forged, expired and missing tokens fail; signing up as admin still creates a fan.'],
+['Fan chat','10','Two browsers on different hubs see each message; the sixth is refused; abuse samples get 422.'],
+['Bonus','+30','Shown on a real phone using the live link.']]);
+$('risk').innerHTML=[
+['The demo stops in January','Alert on the age of the latest ball, not just on <code>/api/health</code>. Restart the server on purpose on Saturday and check that everything returns.'],
+['LLM credit runs out','Set a spending cap below your credit. Prewritten commentary and keyword questions keep working without the model.'],
+['The disk fills up','Delete old cycles hourly, rotate container logs and alert at 80% disk use.'],
+['The hidden tests read the brief differently','Keep to the brief\'s field names and paths. Add extra fields, but never rename or nest the required ones.'],
+['The clocks disagree','Stamp each ball with server time. In load tests, measure the offset between the two clocks before judging the 1-second limit.'],
+['One server is one point of failure','Acceptable for this scale. Keep a dump elsewhere and practise a full redeploy once.']].map(r=>`<div><h3>${r[0]}</h3><p>${r[1]}</p></div>`).join('');
+}</script></body></html>
