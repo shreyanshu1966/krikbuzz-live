@@ -1,8 +1,10 @@
+import { createPool } from '@krikbuzz/store';
 import { buildApp } from './app.js';
 import { loadConfig } from './config.js';
 
 const config = loadConfig();
-const app = buildApp({ logger: true });
+const db = createPool(config.databaseUrl);
+const app = buildApp({ db, config, logger: true });
 
 await app.listen({ port: config.port, host: '0.0.0.0' });
 
@@ -10,6 +12,7 @@ await app.listen({ port: config.port, host: '0.0.0.0' });
 for (const signal of ['SIGTERM', 'SIGINT']) {
   process.once(signal, async () => {
     await app.close();
+    await db.end();
     process.exit(0);
   });
 }
