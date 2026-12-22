@@ -1,6 +1,7 @@
 import Fastify from 'fastify';
 import { ZodError } from 'zod';
 import { authRoutes } from './routes/auth.js';
+import { matchRoutes } from './routes/matches.js';
 
 // Builds the server without starting it, so tests can call it directly.
 export function buildApp({ db, config, logger = false }) {
@@ -23,5 +24,6 @@ export function buildApp({ db, config, logger = false }) {
 
   app.get('/api/health', async () => ({ status: 'ok' }));
   app.register(authRoutes, { db, config });
+  app.register(matchRoutes, { db, config });
   return app;
 }

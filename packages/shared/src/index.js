@@ -12,3 +12,10 @@ export const loginSchema = z.object({
   email: z.string().trim().toLowerCase(),
   password: z.string().max(128),
 });
+
+// How many balls an admin wants bowled. An empty body means one.
+export const simulateSchema = z.object({ balls: z.int().min(1).max(60).default(1) });
+
+// "since" arrives as text in the URL. Missing means "from the start".
+// The maximum is the largest value a Postgres integer column can hold.
+export const sinceSchema = z.coerce.number().int().min(0).max(2147483647).default(0);
