@@ -87,4 +87,71 @@ test('bad input gets 400', async () => {
 test('asking for the admin role at sign-up still creates a fan', async () => {
   const res = await signup('sneaky@example.com', { role: 'admin' });
   assert.equal(res.json().user.role, 'fan');
+  const simulate = await post('/api/matches/demo/simulate', {}, res.json().token);
+  assert.equal(simulate.statusCode, 403);
+});
+
+test('missing, forged and expired tokens get 401', async () => {
+  const { user } = (await signup('tokens@example.com')).json();
+  const forged = jwt.sign({}, 'another-secret-another-secret-another', { subject: user.id });
+  const expired = jwt.sign({}, config.jwtSecret, { subject: user.id, expiresIn: -10 });
+  const unsigned = jwt.sign({}, null, { subject: user.id, algorithm: 'none' });
+  for (const token of [undefined, 'rubbish', forged, expired, unsigned]) {
+    assert.equal((await post('/api/matches/demo/simulate', {}, token)).statusCode, 401);
+  }
+});
+
+test('an admin passes the role check, and loses access as soon as the role changes', async () => {
+  await ensureAdmin(db, 'admin@example.com', 'admin-secret');
+  const login = await post('/api/auth/login', { email: 'admin@example.com', password: 'admin-secret' });
+  const { token, user } = login.json();
+  assert.equal(user.role, 'admin');
+  assert.equal((await post('/api/matches/demo/simulate', {}, token)).statusCode, 200);
+  await db.query("UPDATE users SET role = 'fan' WHERE id = $1", [user.id]);
+  assert.equal((await post('/api/matches/demo/simulate', {}, token)).statusCode, 403);
+});
+
+test('matches always include the demo', async () => {
+  const { matches } = (await app.inject('/api/matches')).json();
+  assert.ok(matches.some((match) => match.id === 'demo'));
+});
+
+test('balls come back in order, after "since" only', async () => {
+  await db.query("INSERT INTO matches (id, team_a, team_b) VALUES ('order', 'Mumbai Mavericks', 'Chennai Chargers')");
+  for (const seq of [2, 1, 3]) {
+    await db.query(
+      `INSERT INTO balls (match_id, seq, cycle, innings, over, ball_in_over, striker, non_striker, bowler)
+       VALUES ('order', $1, 1, 1, 1, $1, 'A', 'B', 'C')`,
+      [seq],
+    );
+  }
+  const seqs = async (query) =>
+    (await app.inject(`/api/matches/order/balls${query}`)).json().balls.map((ball) => ball.seq);
+  assert.deepEqual(await seqs(''), [1, 2, 3]);
+  assert.deepEqual(await seqs('?since=1'), [2, 3]);
+  assert.deepEqual(await seqs('?since=3'), []);
+  assert.equal((await app.inject('/api/matches/demo/balls?since=abc')).statusCode, 400);
+  assert.equal((await app.inject('/api/matches/nope/balls')).statusCode, 404);
+});
+
+test('simultaneous simulate calls give an unbroken sequence and a matching score', async () => {
+  await ensureAdmin(db, 'boss@example.com', 'admin-secret');
+  const { token } = (await post('/api/auth/login', { email: 'boss@example.com', password: 'admin-secret' })).json();
+  const { lastSeq } = (await app.inject('/api/matches/demo')).json();
+  const replies = await Promise.all([1, 2, 3, 4].map(() => post('/api/matches/demo/simulate', { balls: 60 }, token)));
+  assert.ok(replies.every((res) => res.statusCode === 200));
+
+  const { balls } = (await app.inject(`/api/matches/demo/balls?since=${lastSeq}`)).json();
+  assert.deepEqual(balls.map((ball) => ball.seq), balls.map((_, i) => lastSeq + 1 + i));
+  assert.equal(balls.length, 240);
+
+  // Add up the current innings from the raw balls and compare it with the scoreboard.
+  const listed = (await app.inject('/api/matches')).json().matches.find((match) => match.id === 'demo');
+  const all = (await app.inject('/api/matches/demo/balls')).json().balls;
+  const now = all.filter((ball) => ball.cycle === listed.cycle && ball.innings === listed.innings);
+  assert.equal(now.reduce((sum, ball) => sum + ball.runsBat + ball.extras, 0), listed.runs);
+  assert.equal(now.filter((ball) => ball.wicketType).length, listed.wickets);
+
+  assert.equal((await post('/api/matches/demo/simulate', { balls: 1000 }, token)).statusCode, 400);
+  assert.equal((await post('/api/matches/nope/simulate', {}, token)).statusCode, 404);
 });
