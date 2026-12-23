@@ -5,7 +5,7 @@ import { requireAdmin, requireUser } from '../auth.js';
 
 const RECENT_BALLS = 60;
 
-export async function matchRoutes(app, { db, config }) {
+export async function matchRoutes(app, { db, config, hub, notifier }) {
   const user = requireUser(db, config.jwtSecret);
   const notFound = (reply) => reply.code(404).send({ error: 'Match not found' });
 
@@ -42,6 +42,9 @@ export async function matchRoutes(app, { db, config }) {
       if (!result) return notFound(reply);
       balls.push(result.ball);
     }
+    // Fans on this server get the balls now; the other servers hear about them through Redis.
+    hub.nudge(request.params.id);
+    await notifier?.publish(request.params.id, balls.at(-1).seq);
     return { balls };
   });
 }
