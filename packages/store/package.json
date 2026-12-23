@@ -6,6 +6,7 @@
   "exports": "./src/index.js",
   "dependencies": {
     "@krikbuzz/engine": "1.0.0",
-    "pg": "^8.0.0"
+    "pg": "^8.0.0",
+    "redis": "~5.12.5"
   }
 }

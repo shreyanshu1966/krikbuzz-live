@@ -1,11 +1,20 @@
 import Fastify from 'fastify';
 import { ZodError } from 'zod';
+import { createHub } from './hub.js';
 import { authRoutes } from './routes/auth.js';
 import { matchRoutes } from './routes/matches.js';
 
 // Builds the server without starting it, so tests can call it directly.
-export function buildApp({ db, config, logger = false }) {
+// The notifier carries "something new" nudges between servers (Redis); tests can leave it out.
+export function buildApp({ db, config, logger = false, notifier = null }) {
   const app = Fastify({ logger, bodyLimit: 16 * 1024 });
+
+  // Live balls go out over WebSockets on /ws, on the same port as the API.
+  const hub = createHub({ db, log: app.log, pollMs: config.pollMs });
+  app.server.on('upgrade', hub.handleUpgrade);
+  notifier?.subscribe((matchId) => hub.nudge(matchId));
+  app.decorate('hub', hub);
+  app.addHook('preClose', async () => hub.close());
 
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof ZodError) {
@@ -24,6 +33,6 @@ export function buildApp({ db, config, logger = false }) {
 
   app.get('/api/health', async () => ({ status: 'ok' }));
   app.register(authRoutes, { db, config });
-  app.register(matchRoutes, { db, config });
+  app.register(matchRoutes, { db, config, hub, notifier });
   return app;
 }

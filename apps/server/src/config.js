@@ -12,5 +12,7 @@ export function loadConfig() {
     port: Number(process.env.PORT ?? 3000),
     databaseUrl: required('DATABASE_URL'),
     jwtSecret,
+    redisUrl: process.env.REDIS_URL || null, // optional: without it servers poll for new balls
+    pollMs: Number(process.env.POLL_MS ?? 500), // a safety net: one cheap query per match, not per fan
   };
 }
