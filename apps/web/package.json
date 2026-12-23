@@ -10,6 +10,7 @@
   "dependencies": {
     "@fontsource/baloo-2": "^5.3.1",
     "@fontsource/mukta": "^5.3.1",
+    "@krikbuzz/engine": "1.0.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },

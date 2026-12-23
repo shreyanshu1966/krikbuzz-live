@@ -1,0 +1,148 @@
+import { applyBall } from '@krikbuzz/engine';
+import { useEffect, useState } from 'react';
+import { api } from './api.js';
+
+const FEED_SIZE = 60;
+const MAX_REPLAY = 200; // missed more than this? Reloading the match is quicker than replaying
+
+// Adds one ball to what is on screen. Balls we already have are ignored.
+function addBall(match, ball) {
+  if (ball.seq <= match.lastSeq) return match;
+  return {
+    ...match,
+    lastSeq: ball.seq,
+    score: applyBall(match.score, ball),
+    balls: [...match.balls, ball].slice(-FEED_SIZE),
+  };
+}
+
+function socketUrl(matchId, since) {
+  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${protocol}//${window.location.host}/ws?matchId=${encodeURIComponent(matchId)}&since=${since}`;
+}
+
+// Waits longer after each failure (about 0.5s, 1s, 2s… up to 10s), with some randomness,
+// so thousands of fans don't all reconnect at the same moment after a restart.
+function backoff(attempt) {
+  return Math.min(10_000, (500 + Math.random() * 500) * 2 ** attempt);
+}
+
+// Loads a match, then keeps it up to date over a WebSocket.
+//   1. Fetch the whole match once (score + recent balls) and note its lastSeq.
+//   2. Open /ws?since=lastSeq. The server first sends every ball after that, then live balls.
+//   3. If the connection drops, open it again with the newest lastSeq. Nothing is missed,
+//      and a ball we already have is ignored by addBall.
+export function useMatch(matchId) {
+  const [match, setMatch] = useState(null); // null until the first load works
+  const [error, setError] = useState('');
+  const [live, setLive] = useState(false);
+
+  useEffect(() => {
+    let stopped = false;
+    let current = null;
+    let socket = null;
+    let timer = null;
+    let attempt = 0;
+    let reloadNext = false; // reload the whole match instead of replaying
+
+    function show(next) {
+      if (next === current) return;
+      current = next;
+      setMatch(next);
+    }
+
+    function retry(step) {
+      clearTimeout(timer);
+      timer = setTimeout(step, backoff(attempt));
+      attempt += 1;
+    }
+
+    async function load() {
+      clearTimeout(timer); // onOnline can call this while a retry is waiting
+      try {
+        const loaded = await api(`/matches/${matchId}`);
+        if (stopped) return;
+        current = null; // a fresh copy replaces what we had
+        show(loaded);
+        setError('');
+        if (socket) {
+          // Two loads overlapped. Keep one connection.
+          const old = socket;
+          socket = null;
+          old.close();
+        }
+        connect();
+      } catch (err) {
+        if (stopped) return;
+        setError(err.message);
+        retry(load);
+      }
+    }
+
+    function connect() {
+      socket = new WebSocket(socketUrl(matchId, current.lastSeq));
+      const thisSocket = socket;
+
+      thisSocket.onmessage = (event) => {
+        if (stopped || thisSocket !== socket) return;
+        const message = JSON.parse(event.data);
+        if (message.type === 'hello') {
+          attempt = 0;
+          setLive(true);
+          setError('');
+          // The server is far ahead (we were away a long time), some missed balls are older than
+          // what it keeps (truncated), or it is behind us (the match was reset): reload the match.
+          const missed = message.lastSeq - current.lastSeq;
+          if (message.truncated || missed > MAX_REPLAY || missed < 0) {
+            reloadNext = true;
+            thisSocket.close();
+          }
+        } else if (message.type === 'ball') {
+          // The server sends balls in order, so a gap should never happen. If it does,
+          // reconnecting asks for everything after the last ball we have.
+          if (message.seq > current.lastSeq + 1) {
+            thisSocket.close();
+            return;
+          }
+          show(addBall(current, message));
+        }
+      };
+
+      thisSocket.onclose = (event) => {
+        if (stopped || thisSocket !== socket) return;
+        socket = null;
+        setLive(false);
+        if (event.code === 4004) {
+          setError('Match not found');
+          return;
+        }
+        if (reloadNext) {
+          reloadNext = false;
+          load();
+          return;
+        }
+        retry(connect);
+      };
+    }
+
+    // The phone is back online: try now instead of waiting out the backoff.
+    function onOnline() {
+      if (socket) return;
+      attempt = 0;
+      clearTimeout(timer);
+      if (current) connect();
+      else load();
+    }
+
+    load();
+    window.addEventListener('online', onOnline);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      window.removeEventListener('online', onOnline);
+      socket?.close();
+    };
+  }, [matchId]);
+
+  return { match, error, live };
+}
