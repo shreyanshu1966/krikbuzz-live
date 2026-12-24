@@ -3,6 +3,7 @@ import { ZodError } from 'zod';
 import { createHub } from './hub.js';
 import { authRoutes } from './routes/auth.js';
 import { matchRoutes } from './routes/matches.js';
+import { playRoutes } from './routes/play.js';
 
 // Builds the server without starting it, so tests can call it directly.
 // The notifier carries "something new" nudges between servers (Redis); tests can leave it out.
@@ -34,5 +35,6 @@ export function buildApp({ db, config, logger = false, notifier = null }) {
   app.get('/api/health', async () => ({ status: 'ok' }));
   app.register(authRoutes, { db, config });
   app.register(matchRoutes, { db, config, hub, notifier });
+  app.register(playRoutes, { db, config });
   return app;
 }
