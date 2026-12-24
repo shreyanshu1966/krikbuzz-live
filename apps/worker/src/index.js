@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import { bowlBall, createNotifier, createPool, deleteOldBalls } from '@krikbuzz/store';
+import { bowlBall, createNotifier, createPool, deleteOldBalls, deleteOldChat } from '@krikbuzz/store';
 
 // Keeps the demo match going for ever. Run only one worker, or balls will come too fast.
 const MATCH_ID = 'demo';
@@ -28,7 +28,7 @@ while (running) {
     }
     if (Date.now() >= nextCleanAt) {
       nextCleanAt = Date.now() + CLEAN_EVERY_MS;
-      console.log(`Deleted ${await deleteOldBalls(db, MATCH_ID)} old balls`);
+      console.log(`Deleted ${await deleteOldBalls(db, MATCH_ID)} old balls and ${await deleteOldChat(db)} old messages`);
     }
   } catch (error) {
     console.error('Could not bowl a ball, will try again:', error.message);

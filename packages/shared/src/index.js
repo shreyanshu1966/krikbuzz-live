@@ -26,3 +26,11 @@ export const predictionSchema = z.object({
   over: z.int().min(1).max(20),
   bucket: z.enum(['0-5', '6-10', '11+']),
 });
+
+// Control characters such as new lines become spaces, so a message is always one line.
+export const chatSchema = z.object({
+  text: z.string().transform((text) => text.replace(/[\u0000-\u001f\u007f]/g, ' ').trim()).pipe(z.string().min(1, 'Type a message').max(280)),
+});
+
+// "since" for chat ids; 0 means the latest messages.
+export const chatSinceSchema = z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER).default(0);
