@@ -1,9 +1,10 @@
 import { applyBall } from '@krikbuzz/engine';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 
 const FEED_SIZE = 60;
 const MAX_REPLAY = 200; // missed more than this? Reloading the match is quicker than replaying
+const CHAT_SIZE = 100;
 
 // Adds one ball to what is on screen. Balls we already have are ignored.
 function addBall(match, ball) {
@@ -14,6 +15,14 @@ function addBall(match, ball) {
     score: applyBall(match.score, ball),
     balls: [...match.balls, ball].slice(-FEED_SIZE),
   };
+}
+
+// Adds chat messages, dropping any we already have, oldest first.
+function addChat(list, incoming) {
+  const known = new Set(list.map((message) => message.id));
+  const fresh = incoming.filter((message) => !known.has(message.id));
+  if (fresh.length === 0) return list;
+  return [...list, ...fresh].sort((a, b) => a.id - b.id).slice(-CHAT_SIZE);
 }
 
 function socketUrl(matchId, since) {
@@ -32,10 +41,20 @@ function backoff(attempt) {
 //   2. Open /ws?since=lastSeq. The server first sends every ball after that, then live balls.
 //   3. If the connection drops, open it again with the newest lastSeq. Nothing is missed,
 //      and a ball we already have is ignored by addBall.
+// Chat rides on the same socket. After each (re)connect, messages sent while we were away are
+// fetched over HTTP; addChat drops the ones that also came over the socket.
 export function useMatch(matchId) {
   const [match, setMatch] = useState(null); // null until the first load works
   const [error, setError] = useState('');
   const [live, setLive] = useState(false);
+  const [chat, setChat] = useState(null); // null until loaded
+  const [chatError, setChatError] = useState('');
+  const chatRef = useRef([]); // the same list, for code outside React's render
+
+  const showChat = useCallback((incoming) => {
+    chatRef.current = addChat(chatRef.current, incoming);
+    setChat(chatRef.current);
+  }, []);
 
   useEffect(() => {
     let stopped = false;
@@ -44,6 +63,20 @@ export function useMatch(matchId) {
     let timer = null;
     let attempt = 0;
     let reloadNext = false; // reload the whole match instead of replaying
+    chatRef.current = [];
+
+    // Chat is extra: if it fails to load, the score still works and we try again next connect.
+    async function loadChat() {
+      const since = chatRef.current.at(-1)?.id ?? 0;
+      try {
+        const { messages } = await api(`/matches/${matchId}/chat?since=${since}`);
+        if (stopped) return;
+        showChat(messages);
+        setChatError('');
+      } catch {
+        if (!stopped) setChatError('Couldn’t load the chat. It will try again when the connection comes back.');
+      }
+    }
 
     function show(next) {
       if (next === current) return;
@@ -90,6 +123,7 @@ export function useMatch(matchId) {
           attempt = 0;
           setLive(true);
           setError('');
+          loadChat();
           // The server is far ahead (we were away a long time), some missed balls are older than
           // what it keeps (truncated), or it is behind us (the match was reset): reload the match.
           const missed = message.lastSeq - current.lastSeq;
@@ -97,6 +131,8 @@ export function useMatch(matchId) {
             reloadNext = true;
             thisSocket.close();
           }
+        } else if (message.type === 'chat') {
+          showChat([message]);
         } else if (message.type === 'ball') {
           // The server sends balls in order, so a gap should never happen. If it does,
           // reconnecting asks for everything after the last ball we have.
@@ -142,7 +178,8 @@ export function useMatch(matchId) {
       window.removeEventListener('online', onOnline);
       socket?.close();
     };
-  }, [matchId]);
+  }, [matchId, showChat]);
 
-  return { match, error, live };
+  // Lets the screen show a fan's own message at once, before it comes back over the socket.
+  return { match, error, live, chat, chatError, addOwnMessage: (message) => showChat([message]) };
 }

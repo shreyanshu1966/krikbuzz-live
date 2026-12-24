@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Chat } from './Chat.jsx';
 import { Feed } from './Feed.jsx';
 import { Leaderboard } from './Leaderboard.jsx';
 import { MiniScore } from './MiniScore.jsx';
@@ -13,12 +14,13 @@ import { usePlay } from './usePlay.js';
 const PANELS = [
   { id: 'feed', label: 'Live', icon: <path d="M4 12h3l3-7 4 14 3-7h3" /> },
   { id: 'play', label: 'Predict', icon: <><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="3" /></> },
+  { id: 'chat', label: 'Chat', icon: <path d="M4 5h16v11H9l-5 4zM8 9h8M8 12h5" /> },
   { id: 'scorecard', label: 'Card', icon: <path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3" /> },
 ];
 
 export function MatchScreen({ matchId, session, onLogin, home = 0 }) {
   const token = session?.token ?? null;
-  const { match, error, live } = useMatch(matchId);
+  const { match, error, live, chat, chatError, addOwnMessage } = useMatch(matchId);
   const play = usePlay(matchId, match?.score, token);
   const [tab, setTab] = useState('feed');
   const [mainView, setMainView] = useState('feed');
@@ -100,6 +102,14 @@ export function MatchScreen({ matchId, session, onLogin, home = 0 }) {
               <OverChart overs={match.score.innings.at(-1).overs} />
             </div>
             <Scorecard score={match.score} />
+          </section>
+        </div>
+
+        {/* Last in the page, so the keyboard goes through the match first. */}
+        <div className="col col-social">
+          <section className="panel chat-panel" data-active={tab === 'chat'} data-desk="on" aria-labelledby="chat-title">
+            <h2 id="chat-title" className="panel-title">Chat</h2>
+            <Chat matchId={matchId} chat={chat} error={chatError} token={token} onLogin={onLogin} onSent={addOwnMessage} />
           </section>
         </div>
       </div>
