@@ -19,3 +19,10 @@ export const simulateSchema = z.object({ balls: z.int().min(1).max(60).default(1
 // "since" arrives as text in the URL. Missing means "from the start".
 // The maximum is the largest value a Postgres integer column can hold.
 export const sinceSchema = z.coerce.number().int().min(0).max(2147483647).default(0);
+
+// A guess at the runs in one over. The buckets match BUCKETS in the engine.
+export const predictionSchema = z.object({
+  innings: z.int().min(1).max(2),
+  over: z.int().min(1).max(20),
+  bucket: z.enum(['0-5', '6-10', '11+']),
+});

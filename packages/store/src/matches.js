@@ -1,4 +1,5 @@
-import { applyBall, createMatch, nextBall, replay } from '@krikbuzz/engine';
+import { applyBall, bucketFor, createMatch, finishedOver, nextBall, replay } from '@krikbuzz/engine';
+import { settleOver } from './predictions.js';
 
 // Reads and writes matches. Used by both the API server and the worker.
 
@@ -81,6 +82,11 @@ export async function bowlBall(db, matchId) {
     );
     await client.query('UPDATE matches SET last_seq = $2, cycle = $3 WHERE id = $1', [matchId, lastSeq + 1, ball.cycle]);
     const after = applyBall(score, ball);
+    // Did this ball end an over? Then score the fans' predictions for it in the same transaction.
+    const runs = finishedOver(after, ball);
+    if (runs !== null) {
+      await settleOver(client, { matchId, cycle: ball.cycle, innings: ball.innings, over: ball.over, runs, actual: bucketFor(runs) });
+    }
     await client.query('COMMIT');
     return { ball: toBall(inserted.rows[0]), score: after };
   } catch (error) {
@@ -92,7 +98,12 @@ export async function bowlBall(db, matchId) {
 }
 
 // Keeps the current cycle and the three before it, so the disk never fills up.
+// Predictions for those old cycles go too.
 export async function deleteOldBalls(db, matchId) {
+  await db.query(
+    'DELETE FROM predictions p USING matches m WHERE m.id = $1 AND p.match_id = m.id AND p.cycle < m.cycle - 3',
+    [matchId],
+  );
   const { rowCount } = await db.query(
     'DELETE FROM balls b USING matches m WHERE m.id = $1 AND b.match_id = m.id AND b.cycle < m.cycle - 3',
     [matchId],
