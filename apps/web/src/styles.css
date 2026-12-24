@@ -310,6 +310,25 @@ small { display: block; font-size: 14px; color: var(--quiet); font-weight: 400; 
 .leaders tr.gap th, .leaders tr.gap td { border-top: 2px dashed var(--line); }
 .you-tag { color: var(--quiet); font-weight: 400; }
 
+/* Chat */
+.chat { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.chat-list {
+  list-style: none; margin: 0; padding: 14px; display: flex; flex-direction: column; gap: 10px;
+  height: min(60vh, 520px); overflow-y: auto; overscroll-behavior: contain;
+  background: var(--field); border: 2px solid var(--line); border-radius: 14px;
+}
+.chat-list li { max-width: 90%; }
+.chat-list li.mine { align-self: flex-end; text-align: right; }
+.chat-list li.follows { margin-top: -6px; }
+.chat-empty { margin: auto; }
+.chat-meta { font-size: 14px; color: var(--quiet); }
+.chat-meta strong { color: var(--ink); }
+.chat-text { display: inline-block; padding: 6px 12px; border-radius: 4px 14px 14px 14px; background: var(--dot-ball); overflow-wrap: anywhere; text-align: left; }
+.mine .chat-text { border-radius: 14px 4px 14px 14px; background: var(--pink-ball); color: var(--dusk); }
+.chat-form { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 10px; }
+.chat-help { grid-column: 1 / -1; font-size: 15px; }
+.chat-login { display: grid; }
+
 /* Log in */
 .auth { max-width: 520px; padding-block: 32px; }
 .auth section { display: grid; gap: 16px; }

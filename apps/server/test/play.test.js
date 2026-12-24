@@ -4,16 +4,19 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { bucketFor, createMatch, nextBall, replay } from '@krikbuzz/engine';
 import { bowlBall, createPool, loadMatch } from '@krikbuzz/store';
 import pg from 'pg';
+import WebSocket from 'ws';
 import { buildApp } from '../src/app.js';
+import { createModerator } from '../src/moderation.js';
 import { migrate } from '../src/migrate.js';
 
-// Predictions and the leaderboard. Like the other tests, it makes and drops its own database.
+// Predictions, the leaderboard and chat. Like the other tests, it makes and drops its own database.
 const SERVER_URL =
   process.env.TEST_DATABASE_URL ?? 'postgres://krikbuzz:krikbuzz@127.0.0.1:55432/postgres';
 const config = { jwtSecret: 'test-secret-that-is-at-least-32-characters', pollMs: 60_000 };
 const dbName = `krikbuzz_play_${process.pid}`;
 let db;
 let app;
+let moderatorDown = false;
 
 async function onServer(sql) {
   const client = new pg.Client({ connectionString: SERVER_URL });
@@ -28,7 +31,12 @@ before(async () => {
   url.pathname = `/${dbName}`;
   db = createPool(url.href);
   await migrate(db);
-  app = buildApp({ db, config });
+  // A stand-in for the AI check: "rubbish" is rejected, and it can be made to fail.
+  const classify = async (text) => {
+    if (moderatorDown) throw new Error('down');
+    return /rubbish/i.test(text) ? { ok: false, reason: 'Please keep it friendly' } : { ok: true };
+  };
+  app = buildApp({ db, config, moderate: createModerator({ classify }) });
   await app.listen({ port: 0, host: '127.0.0.1' });
 });
 
@@ -191,4 +199,77 @@ test('the over is scored 10, 3 or 0 by bucket, and the leaderboard ranks fans', 
   const mine = (await call('GET', `/api/matches/${matchId}/leaderboard`, { token: winner.token })).json();
   assert.equal(mine.me.points, 10);
   assert.equal(mine.me.you, true);
+});
+
+const chat = (matchId, token, text) => call('POST', `/api/matches/${matchId}/chat`, { token, body: { text } });
+
+test('chat needs a login and some text, and refused messages get 422', async () => {
+  const matchId = await newMatch();
+  assert.equal((await chat(matchId, null, 'hi')).statusCode, 401);
+  const token = await newFan();
+  assert.equal((await chat(matchId, token, '   ')).statusCode, 400);
+  assert.equal((await chat(matchId, token, 'x'.repeat(281))).statusCode, 400);
+
+  const ok = await chat(matchId, token, 'What a shot!');
+  assert.equal(ok.statusCode, 201);
+  assert.equal(ok.json().message.text, 'What a shot!');
+
+  const byRule = await chat(matchId, token, 'buy now at www.spam.com');
+  assert.equal(byRule.statusCode, 422);
+  const byAi = await chat(matchId, token, 'what rubbish bowling');
+  assert.equal(byAi.statusCode, 422);
+  assert.match(byAi.json().error, /friendly/);
+
+  const shown = (await call('GET', `/api/matches/${matchId}/chat`)).json().messages;
+  assert.deepEqual(shown.map((m) => m.text), ['What a shot!']);
+  const { rows } = await db.query("SELECT count(*)::int AS n FROM chat_messages WHERE match_id = $1 AND status = 'blocked'", [matchId]);
+  assert.equal(rows[0].n, 2, 'blocked messages are kept for review');
+});
+
+test('5 messages per 10 seconds, even when sent all at once', async () => {
+  const matchId = await newMatch();
+  const token = await newFan();
+  const results = await Promise.all(Array.from({ length: 10 }, (_, i) => chat(matchId, token, `message ${i}`)));
+  const codes = results.map((r) => r.statusCode).sort();
+  assert.deepEqual(codes, [201, 201, 201, 201, 201, 429, 429, 429, 429, 429]);
+  const limited = results.find((r) => r.statusCode === 429);
+  assert.ok(Number(limited.headers['retry-after']) >= 1);
+
+  // Another fan is not affected.
+  assert.equal((await chat(matchId, await newFan(), 'hello')).statusCode, 201);
+});
+
+test('if the moderator is down, the message is not shown and the fan is told to retry', async () => {
+  const matchId = await newMatch();
+  moderatorDown = true;
+  try {
+    const res = await chat(matchId, await newFan(), 'hello');
+    assert.equal(res.statusCode, 503);
+  } finally {
+    moderatorDown = false;
+  }
+  assert.equal((await call('GET', `/api/matches/${matchId}/chat`)).json().messages.length, 0);
+});
+
+test('chat messages reach fans over the WebSocket; blocked ones never do', async () => {
+  const matchId = await newMatch();
+  const { port } = app.server.address();
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws?matchId=${matchId}&since=0`);
+  const got = [];
+  ws.on('message', (data) => got.push(JSON.parse(data)));
+  await new Promise((resolve) => ws.once('open', resolve));
+  await sleep(100);
+
+  const token = await newFan();
+  await chat(matchId, token, 'first');
+  await chat(matchId, token, 'what rubbish');
+  await chat(matchId, token, 'second');
+  const end = Date.now() + 2000;
+  while (got.filter((m) => m.type === 'chat').length < 2 && Date.now() < end) await sleep(20);
+  ws.close();
+
+  const messages = got.filter((m) => m.type === 'chat');
+  assert.deepEqual(messages.map((m) => m.text), ['first', 'second']);
+  assert.ok(messages[0].id < messages[1].id);
+  assert.ok(messages.every((m) => m.name && !('status' in m)));
 });

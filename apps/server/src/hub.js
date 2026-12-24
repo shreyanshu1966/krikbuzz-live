@@ -1,8 +1,8 @@
 import { sinceSchema } from '@krikbuzz/shared';
-import { ballRange, getBallsSince } from '@krikbuzz/store';
+import { ballRange, getBallsSince, getMessagesAfter, lastMessageId } from '@krikbuzz/store';
 import { WebSocket, WebSocketServer } from 'ws';
 
-// Sends every new ball to every fan watching, over WebSockets.
+// Sends every new ball, and every chat message, to every fan watching, over WebSockets.
 //
 // Postgres is the only source of truth. The hub never trusts a message for the ball itself:
 // a nudge (from Redis or from this server's own simulate route) only says "go and look".
@@ -12,6 +12,9 @@ import { WebSocket, WebSocketServer } from 'ws';
 // A fan who reconnects sends ?since=<the last seq they have>. They get the missed balls,
 // from the database and then from the hub's recent list, before any live ball, so they
 // see every ball once and in order.
+//
+// Chat messages work the same way by id, but without replay: a fan opening the page
+// loads the latest over HTTP, and the app drops any it gets twice.
 
 const RECENT = 300; // balls kept in memory per match, about 12 minutes of play
 const PAGE = 500; // most balls read from the database at once
@@ -28,10 +31,11 @@ export function createHub({ db, log, pollMs = 500, pingMs = 20000, maxBufferedBy
     if (!opening.has(matchId)) {
       const lookup = Promise.all([
         db.query('SELECT last_seq FROM matches WHERE id = $1', [matchId]),
+        lastMessageId(db, matchId),
       ])
-        .then(([{ rows }]) => {
+        .then(([{ rows }, lastChatId]) => {
           if (!rows[0]) return null;
-          const room = { matchId, lastSeq: rows[0].last_seq, recent: [], fans: new Set(), busy: false, again: false };
+          const room = { matchId, lastSeq: rows[0].last_seq, lastChatId, recent: [], fans: new Set(), busy: false, again: false };
           rooms.set(matchId, room);
           return room;
         })
@@ -41,7 +45,7 @@ export function createHub({ db, log, pollMs = 500, pingMs = 20000, maxBufferedBy
     return opening.get(matchId);
   }
 
-  // Reads balls after room.lastSeq and sends them. Runs once at a time per match:
+  // Reads balls after room.lastSeq (and chat after room.lastChatId) and sends them. Runs once at a time per match:
   // a nudge that arrives while it is busy makes it go round once more.
   async function catchUp(room) {
     if (room.busy) {
@@ -54,7 +58,9 @@ export function createHub({ db, log, pollMs = 500, pingMs = 20000, maxBufferedBy
         room.again = false;
         const balls = await getBallsSince(db, room.matchId, room.lastSeq, PAGE);
         for (const ball of balls) deliver(room, ball);
-        if (balls.length === PAGE) room.again = true;
+        const messages = await getMessagesAfter(db, room.matchId, room.lastChatId, PAGE);
+        for (const message of messages) deliverChat(room, message);
+        if (balls.length === PAGE || messages.length === PAGE) room.again = true;
       } while (room.again);
     } catch (error) {
       log.warn({ err: error, matchId: room.matchId }, 'Could not read new balls, will try again');
@@ -74,6 +80,14 @@ export function createHub({ db, log, pollMs = 500, pingMs = 20000, maxBufferedBy
         fan.sentSeq = ball.seq;
       }
     }
+  }
+
+  // Blocked messages move the cursor on but are never sent.
+  function deliverChat(room, { status, ...message }) {
+    room.lastChatId = message.id;
+    if (status !== 'shown') return;
+    const data = JSON.stringify(message);
+    for (const fan of room.fans) send(fan, data);
   }
 
   function send(fan, data) {

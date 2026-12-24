@@ -1,13 +1,18 @@
 import Fastify from 'fastify';
 import { ZodError } from 'zod';
 import { createHub } from './hub.js';
+import { createModerator } from './moderation.js';
 import { authRoutes } from './routes/auth.js';
+import { chatRoutes } from './routes/chat.js';
 import { matchRoutes } from './routes/matches.js';
 import { playRoutes } from './routes/play.js';
 
 // Builds the server without starting it, so tests can call it directly.
 // The notifier carries "something new" nudges between servers (Redis); tests can leave it out.
-export function buildApp({ db, config, logger = false, notifier = null }) {
+// moderate decides whether a chat message may be shown (see moderation.js).
+export function buildApp({
+  db, config, logger = false, notifier = null, moderate = createModerator(),
+}) {
   const app = Fastify({ logger, bodyLimit: 16 * 1024 });
 
   // Live balls go out over WebSockets on /ws, on the same port as the API.
@@ -36,5 +41,6 @@ export function buildApp({ db, config, logger = false, notifier = null }) {
   app.register(authRoutes, { db, config });
   app.register(matchRoutes, { db, config, hub, notifier });
   app.register(playRoutes, { db, config });
+  app.register(chatRoutes, { db, config, hub, notifier, moderate });
   return app;
 }
