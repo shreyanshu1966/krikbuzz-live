@@ -1,19 +1,25 @@
 import { useEffect, useRef, useState } from 'react';
 import { Feed } from './Feed.jsx';
+import { Leaderboard } from './Leaderboard.jsx';
 import { MiniScore } from './MiniScore.jsx';
+import { Predict } from './Predict.jsx';
 import { OverChart, Scoreboard } from './Scoreboard.jsx';
 import { Scorecard } from './Scorecard.jsx';
 import { useMatch } from './useMatch.js';
+import { usePlay } from './usePlay.js';
 
 // Phones and tablets: one panel at a time, picked from the tab bar (at the bottom on phones).
 // Desktops: the panels side by side; commentary or scorecard switched with a toggle.
 const PANELS = [
   { id: 'feed', label: 'Live', icon: <path d="M4 12h3l3-7 4 14 3-7h3" /> },
+  { id: 'play', label: 'Predict', icon: <><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="3" /></> },
   { id: 'scorecard', label: 'Card', icon: <path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3" /> },
 ];
 
-export function MatchScreen({ matchId, home = 0 }) {
+export function MatchScreen({ matchId, session, onLogin, home = 0 }) {
+  const token = session?.token ?? null;
   const { match, error, live } = useMatch(matchId);
+  const play = usePlay(matchId, match?.score, token);
   const [tab, setTab] = useState('feed');
   const [mainView, setMainView] = useState('feed');
 
@@ -68,6 +74,18 @@ export function MatchScreen({ matchId, home = 0 }) {
         ))}
       </nav>
       <div className="board" ref={boardRef}>
+        <div className="col col-play">
+          <section className="panel play" data-active={tab === 'play'} data-desk="on" aria-labelledby="play-title">
+            <h2 id="play-title">Predict the over</h2>
+            <Predict matchId={matchId} score={match.score} mine={play.mine} token={token} onLogin={onLogin} onSaved={play.addMine} />
+            <div className="leaders-head">
+              <h3 className="leaders-title">Leaderboard</h3>
+              <Toggle small label="Leaderboard" value={play.scope} onChange={play.setScope} options={[['all', 'Overall'], ['match', 'This match']]} />
+            </div>
+            <Leaderboard board={play.board} error={play.error} />
+          </section>
+        </div>
+
         <div className="col col-main">
           <Toggle label="Main view" value={mainView} onChange={setMainView} options={[['feed', 'Commentary'], ['scorecard', 'Scorecard']]} />
           <section className="panel feed-panel" data-active={tab === 'feed'} data-desk={desk(mainView === 'feed')} aria-labelledby="feed-title">
