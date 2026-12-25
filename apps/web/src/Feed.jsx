@@ -17,7 +17,8 @@ function groupByOver(balls) {
 
 const MOMENTS = { W: 'wicket', 6: 'six', 4: 'four' };
 
-export function Feed({ balls }) {
+// lines: commentary by ball seq. Until a ball's line arrives, it shows the plain one.
+export function Feed({ balls, lines }) {
   const [chosen, setChosen] = useState(() => new Map()); // over key -> open, for overs the fan opened or closed
 
   if (balls.length === 0) {
@@ -72,7 +73,7 @@ export function Feed({ balls }) {
                         <Ball symbol={symbol} />
                         {/* Over 17 in the data is written 16.x, because 16 overs are complete. */}
                         <span className="feed-num">{ball.over - 1}.{ball.ballInOver}</span>
-                        <span className="ball-text">{describeBall(ball)}</span>
+                        <BallLine ball={ball} line={lines?.get(ball.seq)} />
                       </li>
                     );
                   })}
@@ -83,5 +84,14 @@ export function Feed({ balls }) {
         );
       })}
     </div>
+  );
+}
+
+function BallLine({ ball, line }) {
+  if (line?.source !== 'ai') return <span className="ball-text">{describeBall(ball)}</span>;
+  return (
+    <span className="ball-text">
+      {line.text} <span className="ai-tag" title="AI commentary">AI</span>
+    </span>
   );
 }

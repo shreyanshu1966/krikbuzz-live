@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Ask } from './Ask.jsx';
 import { Chat } from './Chat.jsx';
 import { Feed } from './Feed.jsx';
 import { Leaderboard } from './Leaderboard.jsx';
@@ -10,26 +11,30 @@ import { useMatch } from './useMatch.js';
 import { usePlay } from './usePlay.js';
 
 // Phones and tablets: one panel at a time, picked from the tab bar (at the bottom on phones).
-// Desktops: the panels side by side; commentary or scorecard switched with a toggle.
+// Desktops: three columns. Predict on the left; commentary or scorecard in the middle;
+// chat or "Ask the match" on the right, each pair switched with a toggle.
 const PANELS = [
   { id: 'feed', label: 'Live', icon: <path d="M4 12h3l3-7 4 14 3-7h3" /> },
   { id: 'play', label: 'Predict', icon: <><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="3" /></> },
+  { id: 'ask', label: 'Ask', icon: <><path d="M5 5h14v10H10l-5 4z" /><path d="M10 9.5a2 2 0 1 1 2.5 1.9V12" /></> },
   { id: 'chat', label: 'Chat', icon: <path d="M4 5h16v11H9l-5 4zM8 9h8M8 12h5" /> },
   { id: 'scorecard', label: 'Card', icon: <path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3" /> },
 ];
 
 export function MatchScreen({ matchId, session, onLogin, home = 0 }) {
   const token = session?.token ?? null;
-  const { match, error, live, chat, chatError, addOwnMessage } = useMatch(matchId);
+  const { match, error, live, chat, chatError, lines, addOwnMessage } = useMatch(matchId);
   const play = usePlay(matchId, match?.score, token);
   const [tab, setTab] = useState('feed');
   const [mainView, setMainView] = useState('feed');
+  const [sideView, setSideView] = useState('chat');
 
   // The header logo was clicked: back to the views the page opens with.
   useEffect(() => {
     if (!home) return;
     setTab('feed');
     setMainView('feed');
+    setSideView('chat');
   }, [home]);
   const boardRef = useRef(null);
   const moment = useMoment(match);
@@ -92,7 +97,7 @@ export function MatchScreen({ matchId, session, onLogin, home = 0 }) {
           <Toggle label="Main view" value={mainView} onChange={setMainView} options={[['feed', 'Commentary'], ['scorecard', 'Scorecard']]} />
           <section className="panel feed-panel" data-active={tab === 'feed'} data-desk={desk(mainView === 'feed')} aria-labelledby="feed-title">
             <h2 id="feed-title" className="panel-title">Ball by ball</h2>
-            <Feed balls={match.balls} />
+            <Feed balls={match.balls} lines={lines} />
           </section>
           <section className="panel card-panel" data-active={tab === 'scorecard'} data-desk={desk(mainView === 'scorecard')} aria-labelledby="card-title">
             <h2 id="card-title" className="panel-title">Scorecard</h2>
@@ -107,9 +112,14 @@ export function MatchScreen({ matchId, session, onLogin, home = 0 }) {
 
         {/* Last in the page, so the keyboard goes through the match first. */}
         <div className="col col-social">
-          <section className="panel chat-panel" data-active={tab === 'chat'} data-desk="on" aria-labelledby="chat-title">
+          <Toggle label="Fan view" value={sideView} onChange={setSideView} options={[['chat', 'Chat'], ['ask', 'Ask the match']]} />
+          <section className="panel chat-panel" data-active={tab === 'chat'} data-desk={desk(sideView === 'chat')} aria-labelledby="chat-title">
             <h2 id="chat-title" className="panel-title">Chat</h2>
             <Chat matchId={matchId} chat={chat} error={chatError} token={token} onLogin={onLogin} onSent={addOwnMessage} />
+          </section>
+          <section className="panel ask-panel" data-active={tab === 'ask'} data-desk={desk(sideView === 'ask')} aria-labelledby="ask-title">
+            <h2 id="ask-title" className="panel-title">Ask the match</h2>
+            <Ask matchId={matchId} token={token} />
           </section>
         </div>
       </div>

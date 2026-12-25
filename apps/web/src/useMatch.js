@@ -5,6 +5,17 @@ import { api } from './api.js';
 const FEED_SIZE = 60;
 const MAX_REPLAY = 200; // missed more than this? Reloading the match is quicker than replaying
 const CHAT_SIZE = 100;
+const LINES_SIZE = 150;
+
+// Commentary lines by ball seq. A ball shows its plain line until its line arrives.
+function addLines(lines, incoming) {
+  if (incoming.length === 0) return lines;
+  const next = new Map(lines);
+  for (const line of incoming) next.set(line.seq, line);
+  const seqs = [...next.keys()].sort((a, b) => a - b);
+  for (const seq of seqs.slice(0, -LINES_SIZE)) next.delete(seq);
+  return next;
+}
 
 // Adds one ball to what is on screen. Balls we already have are ignored.
 function addBall(match, ball) {
@@ -43,6 +54,7 @@ function backoff(attempt) {
 //      and a ball we already have is ignored by addBall.
 // Chat rides on the same socket. After each (re)connect, messages sent while we were away are
 // fetched over HTTP; addChat drops the ones that also came over the socket.
+// Commentary lines work the same way, keyed by ball seq.
 export function useMatch(matchId) {
   const [match, setMatch] = useState(null); // null until the first load works
   const [error, setError] = useState('');
@@ -50,6 +62,7 @@ export function useMatch(matchId) {
   const [chat, setChat] = useState(null); // null until loaded
   const [chatError, setChatError] = useState('');
   const chatRef = useRef([]); // the same list, for code outside React's render
+  const [lines, setLines] = useState(() => new Map());
 
   const showChat = useCallback((incoming) => {
     chatRef.current = addChat(chatRef.current, incoming);
@@ -64,6 +77,16 @@ export function useMatch(matchId) {
     let attempt = 0;
     let reloadNext = false; // reload the whole match instead of replaying
     chatRef.current = [];
+    setLines(new Map());
+
+    async function loadLines() {
+      try {
+        const { lines: loaded } = await api(`/matches/${matchId}/commentary`);
+        if (!stopped) setLines((known) => addLines(known, loaded));
+      } catch {
+        // ignore: the plain lines still show
+      }
+    }
 
     // Chat is extra: if it fails to load, the score still works and we try again next connect.
     async function loadChat() {
@@ -124,6 +147,7 @@ export function useMatch(matchId) {
           setLive(true);
           setError('');
           loadChat();
+          loadLines();
           // The server is far ahead (we were away a long time), some missed balls are older than
           // what it keeps (truncated), or it is behind us (the match was reset): reload the match.
           const missed = message.lastSeq - current.lastSeq;
@@ -133,6 +157,8 @@ export function useMatch(matchId) {
           }
         } else if (message.type === 'chat') {
           showChat([message]);
+        } else if (message.type === 'commentary') {
+          setLines((known) => addLines(known, [message]));
         } else if (message.type === 'ball') {
           // The server sends balls in order, so a gap should never happen. If it does,
           // reconnecting asks for everything after the last ball we have.
@@ -181,5 +207,5 @@ export function useMatch(matchId) {
   }, [matchId, showChat]);
 
   // Lets the screen show a fan's own message at once, before it comes back over the socket.
-  return { match, error, live, chat, chatError, addOwnMessage: (message) => showChat([message]) };
+  return { match, error, live, chat, chatError, lines, addOwnMessage: (message) => showChat([message]) };
 }
