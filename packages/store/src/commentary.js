@@ -89,3 +89,22 @@ export async function takeAiCall(db, kind, limitPerDay) {
   );
   return rows.length > 0;
 }
+
+// Innings summaries for one run (cycle) of a match, first innings first.
+export async function getSummaries(db, matchId, cycle) {
+  const { rows } = await db.query(
+    'SELECT innings, text, highlights, source FROM innings_summaries WHERE match_id = $1 AND cycle = $2 ORDER BY innings',
+    [matchId, cycle],
+  );
+  return rows;
+}
+
+// Saves a summary unless that innings has one. Returns true if it was saved.
+export async function saveSummary(db, { matchId, cycle, innings, text, highlights, source }) {
+  const { rowCount } = await db.query(
+    `INSERT INTO innings_summaries (match_id, cycle, innings, text, highlights, source) VALUES ($1, $2, $3, $4, $5, $6)
+     ON CONFLICT DO NOTHING`,
+    [matchId, cycle, innings, text, JSON.stringify(highlights), source],
+  );
+  return rowCount === 1;
+}

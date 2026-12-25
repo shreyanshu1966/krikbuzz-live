@@ -189,3 +189,13 @@ test('classify returns the moderator shape', async () => {
   assert.deepEqual(await ai.classify('great shot'), { ok: true });
   assert.deepEqual(await ai.classify('you rubbish fan'), { ok: false, reason: 'Be kind' });
 });
+
+test('the summary is checked for made-up numbers like commentary', async () => {
+  const { score, balls } = playBalls(130);
+  const facts = buildFacts(score, balls);
+  const highlights = [{ title: 'Biggest over', text: 'Over 7 went for 19 runs' }];
+  const good = createAi({ client: fakeClient(() => `${score.innings[0].battingTeam} posted ${score.innings[0].runs}, with 19 in over 7.`) });
+  assert.match(await good.summary(facts, 1, highlights), /posted/);
+  const bad = createAi({ client: fakeClient(() => 'Their best total in 12345 matches.') });
+  await assert.rejects(bad.summary(facts, 1, highlights), /not in the facts/);
+});

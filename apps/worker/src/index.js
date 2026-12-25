@@ -2,6 +2,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { createAi } from '@krikbuzz/ai';
 import { bowlBall, createNotifier, createPool, deleteOldBalls, deleteOldChat, takeAiCall } from '@krikbuzz/store';
 import { createCommentator } from './commentator.js';
+import { createSummarizer } from './summarizer.js';
 
 // Keeps the demo match going for ever. Run only one worker, or balls will come too fast.
 const MATCH_ID = 'demo';
@@ -19,6 +20,10 @@ const commentator = createCommentator({ db, ai, notifier, matchId: MATCH_ID });
 const commentatorTimer = setInterval(() => {
   commentator.tick().catch((error) => console.error('Commentary check failed:', error.message));
 }, 400);
+const summarizer = createSummarizer({ db, ai, notifier, matchId: MATCH_ID });
+const summaryTimer = setInterval(() => {
+  summarizer.tick().catch((error) => console.error('Summary check failed:', error.message));
+}, 2000);
 let running = true;
 for (const signal of ['SIGTERM', 'SIGINT']) {
   process.once(signal, () => {
@@ -48,6 +53,7 @@ while (running) {
   await sleep(nextBallAt - Date.now());
 }
 clearInterval(commentatorTimer);
-while (commentator.busy()) await sleep(100); // let lines being written finish
+clearInterval(summaryTimer);
+while (commentator.busy() || summarizer.busy()) await sleep(100); // let lines being written finish
 await notifier.close();
 await db.end();

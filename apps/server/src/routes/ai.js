@@ -1,6 +1,6 @@
 import { AiUnavailable, buildFacts } from '@krikbuzz/ai';
 import { askSchema } from '@krikbuzz/shared';
-import { getRecentCommentary, loadMatch, reserveAttempt } from '@krikbuzz/store';
+import { getRecentCommentary, getSummaries, loadMatch, reserveAttempt } from '@krikbuzz/store';
 import { requireUser } from '../auth.js';
 
 // Commentary lines and "Ask the match".
@@ -12,6 +12,13 @@ export async function aiRoutes(app, { db, config, ai }) {
     const { rowCount } = await db.query('SELECT 1 FROM matches WHERE id = $1', [request.params.id]);
     if (rowCount === 0) return reply.code(404).send({ error: 'Match not found' });
     return { lines: (await getRecentCommentary(db, request.params.id)).map(({ id, ...line }) => line) };
+  });
+
+  // Summaries of the innings finished so far in the match being played now.
+  app.get('/api/matches/:id/summaries', async (request, reply) => {
+    const { rows } = await db.query('SELECT cycle FROM matches WHERE id = $1', [request.params.id]);
+    if (!rows[0]) return reply.code(404).send({ error: 'Match not found' });
+    return { cycle: rows[0].cycle, summaries: await getSummaries(db, request.params.id, rows[0].cycle) };
   });
 
   // Answers from the live score only. The AI is given the facts the engine worked out and is
