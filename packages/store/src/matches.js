@@ -108,5 +108,10 @@ export async function deleteOldBalls(db, matchId) {
     'DELETE FROM balls b USING matches m WHERE m.id = $1 AND b.match_id = m.id AND b.cycle < m.cycle - 3',
     [matchId],
   );
+  // Commentary for balls that are gone.
+  await db.query(
+    'DELETE FROM commentary WHERE match_id = $1 AND seq < (SELECT COALESCE(min(seq), 0) FROM balls WHERE match_id = $1)',
+    [matchId],
+  );
   return rowCount;
 }

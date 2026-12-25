@@ -2,6 +2,7 @@ import Fastify from 'fastify';
 import { ZodError } from 'zod';
 import { createHub } from './hub.js';
 import { createModerator } from './moderation.js';
+import { aiRoutes } from './routes/ai.js';
 import { authRoutes } from './routes/auth.js';
 import { chatRoutes } from './routes/chat.js';
 import { matchRoutes } from './routes/matches.js';
@@ -9,9 +10,11 @@ import { playRoutes } from './routes/play.js';
 
 // Builds the server without starting it, so tests can call it directly.
 // The notifier carries "something new" nudges between servers (Redis); tests can leave it out.
+// ai is the Claude client from @krikbuzz/ai, or null to run without AI.
 // moderate decides whether a chat message may be shown (see moderation.js).
 export function buildApp({
-  db, config, logger = false, notifier = null, moderate = createModerator(),
+  db, config, logger = false, notifier = null, ai = null,
+  moderate = createModerator({ classify: ai && ((text) => ai.classify(text)), timeoutMs: 6000 }),
 }) {
   const app = Fastify({ logger, bodyLimit: 16 * 1024 });
 
@@ -42,5 +45,6 @@ export function buildApp({
   app.register(matchRoutes, { db, config, hub, notifier });
   app.register(playRoutes, { db, config });
   app.register(chatRoutes, { db, config, hub, notifier, moderate });
+  app.register(aiRoutes, { db, config, ai });
   return app;
 }

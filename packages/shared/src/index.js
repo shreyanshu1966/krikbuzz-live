@@ -34,3 +34,8 @@ export const chatSchema = z.object({
 
 // "since" for chat ids; 0 means the latest messages.
 export const chatSinceSchema = z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER).default(0);
+
+// A fan's question for "Ask the match": one line, like a chat message.
+export const askSchema = z.object({
+  question: z.string().transform((text) => text.replace(/[\u0000-\u001f\u007f]/g, ' ').trim()).pipe(z.string().min(1, 'Type a question').max(200)),
+});

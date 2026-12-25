@@ -14,5 +14,10 @@ export function loadConfig() {
     jwtSecret,
     redisUrl: process.env.REDIS_URL || null, // optional: without it servers poll for new balls
     pollMs: Number(process.env.POLL_MS ?? 500), // a safety net: one cheap query per match, not per fan
+    // Daily caps on AI calls, so a flood of questions or messages can't run up the bill.
+    aiCallsPerDay: {
+      ask: Number(process.env.AI_ASK_PER_DAY ?? 500), // the bigger model: the costliest call
+      moderation: Number(process.env.AI_CALLS_PER_DAY ?? 3000), // chat checks, on the fast model
+    },
   };
 }

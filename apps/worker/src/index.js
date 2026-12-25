@@ -1,5 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import { bowlBall, createNotifier, createPool, deleteOldBalls, deleteOldChat } from '@krikbuzz/store';
+import { createAi } from '@krikbuzz/ai';
+import { bowlBall, createNotifier, createPool, deleteOldBalls, deleteOldChat, takeAiCall } from '@krikbuzz/store';
+import { createCommentator } from './commentator.js';
 
 // Keeps the demo match going for ever. Run only one worker, or balls will come too fast.
 const MATCH_ID = 'demo';
@@ -9,6 +11,14 @@ const CLEAN_EVERY_MS = 60 * 60 * 1000;
 const db = createPool(process.env.DATABASE_URL);
 // Tells the API servers a ball is saved, so they send it at once instead of at their next poll.
 const notifier = createNotifier(process.env.REDIS_URL);
+// Without ANTHROPIC_API_KEY, ai is null and every ball gets the plain line.
+// A safety net, not a budget: one ball every 2.5 seconds is about 34,600 lines a day.
+const commentaryPerDay = Number(process.env.AI_COMMENTARY_PER_DAY ?? 40000);
+const ai = createAi({ allowCall: (kind) => takeAiCall(db, kind, commentaryPerDay) });
+const commentator = createCommentator({ db, ai, notifier, matchId: MATCH_ID });
+const commentatorTimer = setInterval(() => {
+  commentator.tick().catch((error) => console.error('Commentary check failed:', error.message));
+}, 400);
 let running = true;
 for (const signal of ['SIGTERM', 'SIGINT']) {
   process.once(signal, () => {
@@ -16,7 +26,7 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
   });
 }
 
-console.log('Worker started');
+console.log(`Worker started, commentary by ${ai ? ai.fastModel : 'plain lines only (no ANTHROPIC_API_KEY)'}`);
 let nextBallAt = Date.now();
 let nextCleanAt = Date.now();
 
@@ -37,5 +47,7 @@ while (running) {
   nextBallAt = Math.max(nextBallAt + BALL_EVERY_MS, Date.now() + 500);
   await sleep(nextBallAt - Date.now());
 }
+clearInterval(commentatorTimer);
+while (commentator.busy()) await sleep(100); // let lines being written finish
 await notifier.close();
 await db.end();

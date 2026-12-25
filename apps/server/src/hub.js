@@ -1,5 +1,5 @@
 import { sinceSchema } from '@krikbuzz/shared';
-import { ballRange, getBallsSince, getMessagesAfter, lastMessageId } from '@krikbuzz/store';
+import { ballRange, getBallsSince, getCommentaryAfter, getMessagesAfter, lastCommentaryId, lastMessageId } from '@krikbuzz/store';
 import { WebSocket, WebSocketServer } from 'ws';
 
 // Sends every new ball, and every chat message, to every fan watching, over WebSockets.
@@ -13,8 +13,8 @@ import { WebSocket, WebSocketServer } from 'ws';
 // from the database and then from the hub's recent list, before any live ball, so they
 // see every ball once and in order.
 //
-// Chat messages work the same way by id, but without replay: a fan opening the page
-// loads the latest over HTTP, and the app drops any it gets twice.
+// Chat and commentary lines work the same way by id, but without replay: a fan opening the
+// page loads the latest of each over HTTP, and the app drops any it gets twice.
 
 const RECENT = 300; // balls kept in memory per match, about 12 minutes of play
 const PAGE = 500; // most balls read from the database at once
@@ -32,10 +32,11 @@ export function createHub({ db, log, pollMs = 500, pingMs = 20000, maxBufferedBy
       const lookup = Promise.all([
         db.query('SELECT last_seq FROM matches WHERE id = $1', [matchId]),
         lastMessageId(db, matchId),
+        lastCommentaryId(db, matchId),
       ])
-        .then(([{ rows }, lastChatId]) => {
+        .then(([{ rows }, lastChatId, lastLineId]) => {
           if (!rows[0]) return null;
-          const room = { matchId, lastSeq: rows[0].last_seq, lastChatId, recent: [], fans: new Set(), busy: false, again: false };
+          const room = { matchId, lastSeq: rows[0].last_seq, lastChatId, lastLineId, recent: [], fans: new Set(), busy: false, again: false };
           rooms.set(matchId, room);
           return room;
         })
@@ -60,7 +61,9 @@ export function createHub({ db, log, pollMs = 500, pingMs = 20000, maxBufferedBy
         for (const ball of balls) deliver(room, ball);
         const messages = await getMessagesAfter(db, room.matchId, room.lastChatId, PAGE);
         for (const message of messages) deliverChat(room, message);
-        if (balls.length === PAGE || messages.length === PAGE) room.again = true;
+        const lines = await getCommentaryAfter(db, room.matchId, room.lastLineId, PAGE);
+        for (const line of lines) deliverLine(room, line);
+        if (balls.length === PAGE || messages.length === PAGE || lines.length === PAGE) room.again = true;
       } while (room.again);
     } catch (error) {
       log.warn({ err: error, matchId: room.matchId }, 'Could not read new balls, will try again');
@@ -88,6 +91,13 @@ export function createHub({ db, log, pollMs = 500, pingMs = 20000, maxBufferedBy
     if (status !== 'shown') return;
     const data = JSON.stringify(message);
     for (const fan of room.fans) send(fan, data);
+  }
+
+  // A line can be saved before or after its ball is sent; the app keeps lines by seq either way.
+  function deliverLine(room, { id, ...line }) {
+    room.lastLineId = id;
+    const data = JSON.stringify(line);
+    for (const fan of room.fans) if (fan.ready) send(fan, data);
   }
 
   function send(fan, data) {
