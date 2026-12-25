@@ -244,6 +244,24 @@ button.quiet { background: none; color: inherit; text-decoration: underline; pad
 .moment-row .ball-text { font-weight: 700; }
 .ai-tag { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 6px; background: var(--dot-ball); color: var(--ink); font-size: 12px; font-weight: 700; vertical-align: 2px; }
 
+/* Ask the match */
+.ask { display: grid; gap: 14px; }
+.chat-form.has-voice { grid-template-columns: minmax(0, 1fr) auto auto; }
+.mic { display: grid; place-items: center; min-width: 48px; padding: 0; background: var(--dot-ball); color: var(--ink); }
+.mic.listening { background: var(--pink-ball); color: var(--dusk); }
+@media (prefers-reduced-motion: no-preference) {
+  .mic.listening { animation: listen 1s ease-in-out infinite alternate; }
+  @keyframes listen { to { box-shadow: 0 0 0 6px color-mix(in srgb, var(--pink-ball) 35%, transparent); } }
+}
+.ask-ideas { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.ask-ideas button { min-height: 44px; background: none; color: var(--ink); border: 2px solid var(--line); font-size: 16px; font-weight: 500; white-space: nowrap; }
+.ask-ideas button:not(:disabled):hover { border-color: var(--pink-ball); }
+.answers { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.answers li { padding: 14px 16px; border-radius: 14px; background: var(--dusk); color: var(--flannel); }
+.answers li.refused { background: var(--field); color: var(--ink); border: 2px dashed var(--line); }
+.answer-q { font-weight: 700; color: var(--floodlight); }
+.answers li.refused .answer-q { color: var(--quiet); }
+
 /* Innings break inside the feed */
 .feed-innings { margin: 14px 0 2px; display: flex; align-items: center; gap: 12px; color: var(--quiet); font-size: 15px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; }
 .feed-innings::after { content: ''; flex: 1; height: 2px; background: var(--line); }

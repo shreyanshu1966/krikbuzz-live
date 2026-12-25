@@ -5,3 +5,7 @@ export { getLeaderboard, getMyPredictions, makePrediction } from './predictions.
 export {
   deleteOldChat, getMessagesAfter, getRecentMessages, lastMessageId, reserveAttempt, reserveChatAttempt, saveMessage,
 } from './chat.js';
+export {
+  ballsWithoutCommentary, getCommentaryAfter, getRecentCommentary, lastCommentaryId, saveCommentary,
+  scoreAfterBall, takeAiCall,
+} from './commentary.js';

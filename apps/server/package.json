@@ -9,6 +9,7 @@
     "test": "node --test"
   },
   "dependencies": {
+    "@krikbuzz/ai": "1.0.0",
     "@krikbuzz/engine": "1.0.0",
     "@krikbuzz/shared": "1.0.0",
     "@krikbuzz/store": "1.0.0",

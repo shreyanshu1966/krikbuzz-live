@@ -1,3 +1,5 @@
+import { AiUnavailable } from '@krikbuzz/ai';
+
 // Decides whether a chat message may be shown. Returns { ok: true } or { ok: false, reason }.
 //
 // Cheap rules run first and catch the obvious cases without any cost. Anything that passes
@@ -33,6 +35,8 @@ export function createModerator({ classify = null, timeoutMs = 3000 } = {}) {
       ]);
       return verdict.ok ? { ok: true } : { ok: false, reason: verdict.reason ?? 'Please keep it friendly' };
     } catch (error) {
+      // Today's AI budget is used up: the rule checks above still ran, so let it through.
+      if (error instanceof AiUnavailable) return { ok: true };
       // Not the fan's fault, so the route answers 503 (try again), not 422.
       return { ok: false, unavailable: true, reason: 'We couldn’t check that message just now. Please try again.' };
     } finally {

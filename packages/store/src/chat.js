@@ -5,26 +5,26 @@ function toMessage(row) {
   return { type: 'chat', id: Number(row.id), name: row.name, text: row.text, at: row.created_at, status: row.status };
 }
 
-// Counts a chat attempt against a fan's limit, before the message is checked.
+// Counts an attempt against a fan's limit for one kind of action, before any (paid) AI work.
 // Chat allows 5 in 10 seconds. Returns { ok: true } or { ok: false, retryAfterMs }.
-export async function reserveAttempt(db, userId, { limit = 5, windowSeconds = 10 } = {}) {
+export async function reserveAttempt(db, userId, { kind = 'chat', limit = 5, windowSeconds = 10 } = {}) {
   const client = await db.connect();
   try {
     await client.query('BEGIN');
     // One fan's attempts are counted one at a time, even across servers.
-    await client.query("SELECT pg_advisory_xact_lock(hashtextextended('chat-user:' || $1, 0))", [userId]);
+    await client.query("SELECT pg_advisory_xact_lock(hashtextextended($2 || '-user:' || $1, 0))", [userId, kind]);
     const { rows } = await client.query(
       `SELECT count(*)::int AS used,
               EXTRACT(EPOCH FROM (min(created_at) + make_interval(secs => $2) - clock_timestamp())) AS wait
        FROM chat_attempts
-       WHERE user_id = $1 AND created_at > clock_timestamp() - make_interval(secs => $2)`,
-      [userId, windowSeconds],
+       WHERE user_id = $1 AND kind = $3 AND created_at > clock_timestamp() - make_interval(secs => $2)`,
+      [userId, windowSeconds, kind],
     );
     if (rows[0].used >= limit) {
       await client.query('ROLLBACK');
       return { ok: false, retryAfterMs: Math.max(0, Math.ceil(Number(rows[0].wait) * 1000)) };
     }
-    await client.query('INSERT INTO chat_attempts (user_id, created_at) VALUES ($1, clock_timestamp())', [userId]);
+    await client.query('INSERT INTO chat_attempts (user_id, kind, created_at) VALUES ($1, $2, clock_timestamp())', [userId, kind]);
     await client.query('COMMIT');
     return { ok: true };
   } catch (error) {
@@ -35,7 +35,7 @@ export async function reserveAttempt(db, userId, { limit = 5, windowSeconds = 10
   }
 }
 
-export const reserveChatAttempt = (db, userId) => reserveAttempt(db, userId, { limit: 5, windowSeconds: 10 });
+export const reserveChatAttempt = (db, userId) => reserveAttempt(db, userId, { kind: 'chat', limit: 5, windowSeconds: 10 });
 
 // Saves a message (shown or blocked). The per-match lock makes saves take turns, so a
 // message with a lower id is always committed first and readers going "id > last" miss nothing.
