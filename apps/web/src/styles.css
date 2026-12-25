@@ -244,6 +244,20 @@ button.quiet { background: none; color: inherit; text-decoration: underline; pad
 .moment-row .ball-text { font-weight: 700; }
 .ai-tag { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 6px; background: var(--dot-ball); color: var(--ink); font-size: 12px; font-weight: 700; vertical-align: 2px; }
 
+/* Innings summaries */
+.summaries { display: grid; gap: 16px; margin-bottom: 16px; }
+.summary { display: grid; gap: 10px; padding: 18px 20px; border-radius: 18px; background: var(--dusk); color: var(--flannel); border-left: 6px solid var(--floodlight); }
+.summary h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; color: var(--floodlight); }
+.summary .ai-tag { margin: 0; background: var(--dusk-2); color: var(--lilac); }
+.summary ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.summary li { display: flex; gap: 12px; align-items: center; }
+.hl-icon { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 50%; }
+.hl-icon svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.hl-icon.bat { color: var(--floodlight); background: color-mix(in srgb, var(--floodlight) 16%, transparent); }
+.hl-icon.bowl { color: var(--pink-ball); background: color-mix(in srgb, var(--pink-ball) 16%, transparent); }
+.hl-icon.over { color: var(--outfield); background: color-mix(in srgb, var(--outfield) 16%, transparent); }
+.summary strong { color: var(--lilac); font-weight: 600; margin-right: 4px; }
+
 /* Ask the match */
 .ask { display: grid; gap: 14px; }
 .chat-form.has-voice { grid-template-columns: minmax(0, 1fr) auto auto; }
