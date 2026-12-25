@@ -8,10 +8,10 @@ import { commentaryFacts, NOT_IN_THE_DATA, unknownNumbers } from './facts.js';
 
 export const REFUSAL = 'I can only answer from this match’s live data, and it doesn’t tell me that.';
 export const DEFAULT_MODEL = 'claude-opus-5-6';
-// The many small jobs (a line per ball, chat checks) use the fast, low-cost
+// The many small jobs (a line per ball, chat checks, innings summaries) use the fast, low-cost
 // model: about 34,000 commentary lines a day at one ball every 2.5 seconds.
 export const DEFAULT_FAST_MODEL = 'claude-haiku-5-5';
-const FAST_JOBS = new Set(['commentary', 'moderation']);
+const FAST_JOBS = new Set(['commentary', 'moderation', 'summary']);
 
 export class AiUnavailable extends Error {}
 
@@ -131,6 +131,27 @@ export function createAi({
         return { answer: REFUSAL, grounded: false };
       }
       return { answer, grounded: true };
+    },
+
+    // Two or three sentences at the end of an innings. number is 1 or 2; highlights come from
+    // the engine and are shown beside it, so the AI only tells the story. Returns the text, or throws.
+    async summary(facts, number, highlights) {
+      const text = await call('summary', {
+        system: [
+          'You write the end-of-innings summary for a live Twenty20 cricket match page.',
+          'Write two or three sentences, at most 60 words, in plain text: how the innings went and what it means for the match.',
+          'Use only the match facts you are given. Only use numbers that appear in the facts. Never invent history or player background.',
+        ].join('\n'),
+        prompt: `<facts>\n${JSON.stringify(facts)}\n</facts>\n\n<highlights>\n${highlights.map((item) => `${item.title}: ${item.text}`).join('\n')}\n</highlights>\n\nSummarise innings ${number}.`,
+        maxTokens: 400, // about 60 words
+        timeoutMs: 20000,
+        retries: 1,
+      });
+      const summary = text.replace(/\s+/g, ' ');
+      if (!summary || summary.length > 500) throw new Error('The summary was empty or too long');
+      const unknown = unknownNumbers(summary, facts, highlights);
+      if (unknown.length) throw new Error(`The summary used numbers not in the facts: ${unknown.join(', ')}`);
+      return summary;
     },
 
     // For chat. Returns { ok, reason }, in the shape moderation.js expects.

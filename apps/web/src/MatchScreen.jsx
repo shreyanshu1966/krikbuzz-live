@@ -7,6 +7,7 @@ import { MiniScore } from './MiniScore.jsx';
 import { Predict } from './Predict.jsx';
 import { OverChart, Scoreboard } from './Scoreboard.jsx';
 import { Scorecard } from './Scorecard.jsx';
+import { Summaries, useSummaries } from './Summaries.jsx';
 import { useMatch } from './useMatch.js';
 import { usePlay } from './usePlay.js';
 
@@ -25,6 +26,7 @@ export function MatchScreen({ matchId, session, onLogin, home = 0 }) {
   const token = session?.token ?? null;
   const { match, error, live, chat, chatError, lines, addOwnMessage } = useMatch(matchId);
   const play = usePlay(matchId, match?.score, token);
+  const summaries = useSummaries(matchId, match?.score);
   const [tab, setTab] = useState('feed');
   const [mainView, setMainView] = useState('feed');
   const [sideView, setSideView] = useState('chat');
@@ -97,6 +99,7 @@ export function MatchScreen({ matchId, session, onLogin, home = 0 }) {
           <Toggle label="Main view" value={mainView} onChange={setMainView} options={[['feed', 'Commentary'], ['scorecard', 'Scorecard']]} />
           <section className="panel feed-panel" data-active={tab === 'feed'} data-desk={desk(mainView === 'feed')} aria-labelledby="feed-title">
             <h2 id="feed-title" className="panel-title">Ball by ball</h2>
+            <Summaries summaries={summaries} />
             <Feed balls={match.balls} lines={lines} />
           </section>
           <section className="panel card-panel" data-active={tab === 'scorecard'} data-desk={desk(mainView === 'scorecard')} aria-labelledby="card-title">

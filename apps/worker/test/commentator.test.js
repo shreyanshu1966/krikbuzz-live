@@ -104,3 +104,47 @@ test('a slow AI never holds more than three balls, and old balls go plain', asyn
   assert.ok(saved.some((line) => line.source === 'plain'));
   assert.ok(saved.some((line) => line.source === 'ai'));
 });
+
+// Bowls until the first innings is over.
+async function finishFirstInnings(matchId) {
+  for (;;) {
+    const { rows } = await db.query('SELECT max(innings) AS innings FROM balls WHERE match_id = $1', [matchId]);
+    if (rows[0].innings === 2) return;
+    await bowlBall(db, matchId);
+  }
+}
+
+test('each finished innings gets one summary with three highlights', async () => {
+  const { createSummarizer } = await import('../src/summarizer.js');
+  const matchId = await matchWithBalls(0);
+  const published = [];
+  const notifier = { publish: async () => published.push(1) };
+  const plain = createSummarizer({ db, ai: null, notifier, matchId, log: quiet });
+  await plain.tick();
+  assert.equal((await db.query('SELECT 1 FROM innings_summaries WHERE match_id = $1', [matchId])).rowCount, 0);
+
+  await finishFirstInnings(matchId);
+  await plain.tick();
+  await plain.tick(); // a second look must not write it again
+  const { rows } = await db.query('SELECT * FROM innings_summaries WHERE match_id = $1', [matchId]);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].innings, 1);
+  assert.equal(rows[0].source, 'plain');
+  assert.deepEqual(rows[0].highlights.map((item) => item.kind), ['bat', 'bowl', 'over']);
+  assert.match(rows[0].text, /need \d+ to win/);
+  assert.equal(published.length, 1);
+});
+
+test('the AI summary is used when it works, the plain one when it fails', async () => {
+  const { createSummarizer } = await import('../src/summarizer.js');
+  for (const [ai, source] of [
+    [{ summary: async (facts, number) => `A fine innings ${number}.` }, 'ai'],
+    [{ summary: async () => { throw new Error('made up a number'); } }, 'plain'],
+  ]) {
+    const matchId = await matchWithBalls(0);
+    await finishFirstInnings(matchId);
+    await createSummarizer({ db, ai, notifier: null, matchId, log: quiet }).tick();
+    const { rows } = await db.query('SELECT source, text FROM innings_summaries WHERE match_id = $1', [matchId]);
+    assert.equal(rows[0].source, source);
+  }
+});

@@ -6,6 +6,6 @@ export {
   deleteOldChat, getMessagesAfter, getRecentMessages, lastMessageId, reserveAttempt, reserveChatAttempt, saveMessage,
 } from './chat.js';
 export {
-  ballsWithoutCommentary, getCommentaryAfter, getRecentCommentary, lastCommentaryId, saveCommentary,
+  ballsWithoutCommentary, getCommentaryAfter, getRecentCommentary, getSummaries, lastCommentaryId, saveCommentary, saveSummary,
   scoreAfterBall, takeAiCall,
 } from './commentary.js';

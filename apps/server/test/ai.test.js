@@ -148,3 +148,16 @@ test('commentary lines: one per ball, listed by ball and sent live', async () =>
   ws.close();
   assert.deepEqual(got.find((m) => m.type === 'commentary'), { type: 'commentary', seq: 2, text: 'Second line', source: 'plain' });
 });
+
+test('summaries are listed for the match being played now', async () => {
+  const res = await call(app, 'GET', '/api/matches/ai1/summaries');
+  assert.deepEqual(res.json(), { cycle: 1, summaries: [] });
+  await db.query(
+    `INSERT INTO innings_summaries (match_id, cycle, innings, text, highlights, source)
+     VALUES ('ai1', 1, 1, 'Plain summary', '[{"kind":"bat","title":"Top score","text":"X 50"}]', 'plain'),
+            ('ai1', 0, 1, 'An older run', '[]', 'plain')`,
+  );
+  const after = await call(app, 'GET', '/api/matches/ai1/summaries');
+  assert.deepEqual(after.json().summaries, [{ innings: 1, text: 'Plain summary', highlights: [{ kind: 'bat', title: 'Top score', text: 'X 50' }], source: 'plain' }]);
+  assert.equal((await call(app, 'GET', '/api/matches/nope/summaries')).statusCode, 404);
+});
