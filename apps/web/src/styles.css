@@ -90,6 +90,26 @@ button.quiet { background: none; color: inherit; text-decoration: underline; pad
 .top button { white-space: nowrap; }
 @media (max-width: 479px) { .account span { display: none; } .top .wrap { gap: 8px; } }
 
+/* The wicket-alert bell. Pink and ringing once when on. */
+.alerts { position: relative; }
+.bell { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 14px; background: none; color: inherit; border: 2px solid color-mix(in srgb, currentColor 35%, transparent); }
+.bell:hover { border-color: currentColor; }
+.bell svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transform-origin: 50% 15%; }
+.bell.on { background: var(--pink-ball); border-color: var(--pink-ball); color: var(--dusk); }
+.bell.on svg { animation: ring 700ms ease-in-out; }
+.bell[disabled] { opacity: .6; cursor: progress; }
+@keyframes ring { 20% { transform: rotate(18deg); } 40% { transform: rotate(-14deg); } 60% { transform: rotate(8deg); } 80% { transform: rotate(-4deg); } }
+.alerts-note:empty { display: none; }
+.alerts-note {
+  position: absolute; right: 0; top: calc(100% + 8px); z-index: 20; width: max-content; max-width: min(300px, 80vw);
+  padding: 10px 14px; border-radius: 12px; background: var(--field); color: var(--ink); border: 2px solid var(--line);
+  font-size: 15px; box-shadow: 0 8px 24px rgb(0 0 0 / .25);
+}
+@media (max-width: 719px) { .bell-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .bell { padding-inline: 10px; } }
+@media (prefers-reduced-motion: reduce) { .bell.on svg { animation: none; } }
+.account span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+footer { padding-block: 32px; color: var(--quiet); font-size: 15px; }
+
 /* Small score bar that appears once the big one has scrolled away */
 .mini {
   position: fixed; inset: 0 0 auto; z-index: 3; background: var(--dusk); color: var(--flannel);

@@ -3,6 +3,7 @@ import { AuthForm } from './AuthForm.jsx';
 import { MatchScreen } from './MatchScreen.jsx';
 import { loadSession, saveSession } from './session.js';
 import Logo from './Logo.jsx';
+import { WicketAlerts } from './WicketAlerts.jsx';
 
 export function App() {
   const [session, setSession] = useState(loadSession);
@@ -31,6 +32,7 @@ export function App() {
       <header className="top">
         <div className="wrap">
           <h1><a className="home" href="/" onClick={goHome}><Logo /></a></h1>
+          <WicketAlerts matchId="demo" session={session} onLogin={() => setShowLogin(true)} />
           {session ? (
             <div className="account">
               <span>{session.user.name}</span>
