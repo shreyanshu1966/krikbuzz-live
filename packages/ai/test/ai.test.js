@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { applyBall, createMatch, nextBall } from '@krikbuzz/engine';
-import { AiUnavailable, buildFacts, commentaryFacts, createAi, DEFAULT_REASON, numbersIn, REFUSAL, shownReason, unknownNumbers } from '../src/index.js';
+import { AiUnavailable, ballData, buildFacts, checkLine, createAi, DEFAULT_REASON, numbersIn, REFUSAL, shownReason, unknownNumbers } from '../src/index.js';
 
 // A match played out to some point, with its balls.
 function playBalls(count) {
@@ -93,13 +93,17 @@ test('answers use the main model with server-side fallbacks', async () => {
   assert.equal(options.timeout, 15000);
 });
 
-test('commentary uses the fast model, with thinking off, no fallbacks and short facts', async () => {
-  const client = fakeClient(() => 'Lovely shot, that races away.');
+// A ball the test lines fit: Rao to Desai, a single, in over 3.
+const single = {
+  innings: 1, over: 3, ballInOver: 4, striker: 'Rohan Desai', nonStriker: 'Kabir Nair', bowler: 'Gokul Anand',
+  runsBat: 1, extras: 0, extraType: null, wicketType: null, playerOut: null,
+};
+
+test('commentary uses the fast model, with thinking off, no fallbacks, and the ball data only', async () => {
+  const client = fakeClient(() => 'Desai nudges Anand into the leg side and scampers through.');
   const ai = createAi({ client, model: 'claude-opus-5-6' });
   assert.equal(ai.fastModel, 'claude-haiku-5-5');
-  const { score, balls } = playBalls(60);
-  const facts = buildFacts(score, balls);
-  await ai.commentary(facts, { ...balls.at(-1), runsBat: 1, extraType: null, wicketType: null, playerOut: null });
+  assert.match(await ai.commentary(single), /Desai nudges/);
   const { body, options } = client.requests[0];
   assert.equal(body.model, 'claude-haiku-5-5');
   assert.equal(body.fallbacks, undefined); // Haiku refuses this option
@@ -108,53 +112,46 @@ test('commentary uses the fast model, with thinking off, no fallbacks and short 
   assert.equal(body.output_config.effort, 'low');
   assert.ok(body.max_tokens <= 200);
   assert.equal(options.timeout, 8000);
-  // The prompt carries the short facts, a fraction of the full ones.
-  const sent = body.messages[0].content.match(/<facts>\n(.*)\n<\/facts>/s)[1];
-  assert.deepEqual(JSON.parse(sent), commentaryFacts(facts, balls.at(-1).bowler));
-  assert.ok(sent.length < JSON.stringify(facts).length / 2, `${sent.length} vs ${JSON.stringify(facts).length}`);
+  // The prompt is the ball and nothing else: no score, no other balls.
+  const sent = body.messages[0].content.match(/<ball>\n(.*)\n<\/ball>/s)[1];
+  assert.deepEqual(JSON.parse(sent), ballData(single));
+  assert.equal(/score|target|innings_total|lastBalls/i.test(body.messages[0].content), false);
 });
 
-test('short facts keep the live score, the batters at the crease, this bowler and the chase', () => {
-  const { score, balls } = playBalls(170); // into the second innings
-  const facts = buildFacts(score, balls);
-  const last = balls.at(-1);
-  const short = commentaryFacts(facts, last.bowler);
-  const live = score.innings.at(-1);
-  assert.equal(short.innings, score.innings.length);
-  assert.equal(short.score.runs, live.runs);
-  const names = short.batters.map((b) => b.name);
-  if (!score.result) {
-    assert.ok(names.includes(live.striker) && names.includes(live.nonStriker));
-    assert.equal(short.bowler.name, last.bowler);
-  }
-  if (score.innings.length === 2) assert.equal(short.firstInnings.runs, score.innings[0].runs);
-  if (facts.chase) assert.deepEqual(short.chase, facts.chase);
-  assert.ok(short.lastBalls.length <= 6);
+test('a line with a number not on the ball, or an event that did not happen, is checked out', () => {
+  assert.equal(checkLine('Desai takes a single off Anand.', single), null);
+  assert.match(checkLine('That is his 9999th run this season.', single), /numbers not on the ball/);
+  assert.match(checkLine('SIX! Desai launches Anand into the stands.', single), /six/);
+  assert.match(checkLine('Kumaran takes a sharp catch.', single), /Kumaran/);
 });
 
-test('commentary with a made-up number is rejected', async () => {
-  const { score, balls } = playBalls(10);
-  const facts = buildFacts(score, balls);
-  const good = createAi({ client: fakeClient(() => `${score.innings[0].runs} on the board now.`) });
-  const quiet = { ...balls.at(-1), runsBat: 1, extraType: null, wicketType: null, playerOut: null }; // a ball the line fits
-  assert.match(await good.commentary(facts, quiet), /on the board/);
-  const bad = createAi({ client: fakeClient(() => 'That is his 9999th boundary this season.') });
-  await assert.rejects(bad.commentary(facts, balls.at(-1)), /not in the facts/);
+test('a rejected line is tried once more, with the reason, then given up', async () => {
+  const replies = ['SIX! Into the stands it goes.', 'Desai works Anand away for a single.'];
+  const client = fakeClient(() => replies.shift());
+  const ai = createAi({ client });
+  assert.match(await ai.commentary(single), /single/);
+  assert.equal(client.requests.length, 2);
+  assert.match(client.requests[1].body.messages[0].content, /rejected: it mentions a six/);
+
+  const stubborn = createAi({ client: fakeClient(() => 'SIX! Huge hit.') });
+  await assert.rejects(stubborn.commentary(single), /does not fit the ball: it mentions a six/);
 });
 
-test('commentary that gets the ball wrong is rejected', async () => {
-  const { score, balls } = playBalls(10);
-  const facts = buildFacts(score, balls);
-  const dot = { ...balls.at(-1), runsBat: 0, extraType: null, wicketType: null, playerOut: null };
-  const ai = createAi({ client: fakeClient(() => 'SIX! Into the stands it goes.') });
-  await assert.rejects(ai.commentary(facts, dot), /does not match the ball: it mentions a six/);
+test('a batch gives one checked line per ball, null where a line did not fit', async () => {
+  const four = { ...single, runsBat: 4, ballInOver: 5 };
+  const client = fakeClient(() => JSON.stringify({ lines: [
+    { n: 1, text: 'Desai pushes Anand to cover and they run one.' },
+    { n: 2, text: 'Desai is caught behind!' }, // the ball was a four: rejected
+  ] }));
+  const ai = createAi({ client });
+  assert.deepEqual(await ai.commentaryBatch([single, four]), ['Desai pushes Anand to cover and they run one.', null]);
+  assert.equal(client.requests[0].body.output_config.format.type, 'json_schema');
 });
 
 test('a refused or cut-off reply is thrown away', async () => {
-  const { score, balls } = playBalls(10);
   for (const stopReason of ['refusal', 'max_tokens', 'schema_enforcement_failed']) {
     const ai = createAi({ client: fakeClient(() => 'text', { stopReason }) });
-    await assert.rejects(ai.commentary(buildFacts(score, balls), balls.at(-1)), /stopped early/);
+    await assert.rejects(ai.commentary(single), /stopped early/);
   }
 });
 
@@ -189,7 +186,7 @@ test('the daily limit stops calls before they are made', async () => {
   const client = fakeClient(() => 'x');
   const ai = createAi({ client, allowCall: async (kind) => kind !== 'commentary' });
   const { score, balls } = playBalls(5);
-  await assert.rejects(ai.commentary(buildFacts(score, balls), balls.at(-1)), AiUnavailable);
+  await assert.rejects(ai.commentary(single), AiUnavailable);
   assert.equal(client.requests.length, 0);
 });
 

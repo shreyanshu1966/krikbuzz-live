@@ -15,6 +15,7 @@ function createInnings(battingTeam, bowlingTeam) {
     runs: 0,
     wickets: 0,
     legalBalls: 0,
+    deliveries: 0, // every ball bowled, wides and no-balls too: a ball's place in the innings
     extras: 0,
     striker,
     nonStriker,
@@ -46,6 +47,7 @@ export function applyBall(match, ball) {
   const next = ball.cycle === match.cycle ? structuredClone(match) : createMatch({ ...match, cycle: ball.cycle });
   const innings = next.innings.at(-1);
 
+  innings.deliveries = (innings.deliveries ?? 0) + 1;
   if (innings.bowler === null) innings.thisOver = [];
   innings.bowler = ball.bowler;
   innings.bowlers[ball.bowler] ??= newBowler();

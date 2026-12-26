@@ -18,3 +18,10 @@ export function describeBall(ball) {
   if (runs === 6) return `${start}, six`;
   return `${start}, ${runsText}`;
 }
+
+// Everything that makes a ball what it is, as one string: two balls with the same fingerprint
+// get the same commentary. Used to check a line written ahead still fits the ball bowled.
+export function ballFingerprint(ball) {
+  return [ball.innings, ball.over, ball.ballInOver, ball.striker, ball.nonStriker, ball.bowler,
+    ball.runsBat, ball.extras, ball.extraType ?? '', ball.wicketType ?? '', ball.playerOut ?? ''].join('|');
+}

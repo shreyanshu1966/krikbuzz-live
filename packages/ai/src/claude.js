@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
-import { describeBall } from '@krikbuzz/engine';
-import { lineProblem, namesInFacts } from './check.js';
-import { commentaryFacts, NOT_IN_THE_DATA, unknownNumbers } from './facts.js';
+import { describeBall, howOut, squads } from '@krikbuzz/engine';
+import { lineProblem } from './check.js';
+import { NOT_IN_THE_DATA, unknownNumbers } from './facts.js';
 
 // The three AI jobs: a commentary line per ball, answers to fans' questions, and chat moderation.
 // Every job fails loudly (throws) and the caller has a plain fallback, so the AI being slow,
@@ -9,12 +9,50 @@ import { commentaryFacts, NOT_IN_THE_DATA, unknownNumbers } from './facts.js';
 
 export const REFUSAL = 'I can only answer from this match’s live data, and it doesn’t tell me that.';
 export const DEFAULT_MODEL = 'claude-opus-5-6';
-// The many small jobs (a line per ball, chat checks, innings summaries) use the fast, low-cost
-// model: about 34,000 commentary lines a day at one ball every 2.5 seconds.
+// The many small jobs (commentary lines, chat checks, innings summaries) use the fast, low-cost
+// model. Most commentary is written once, ahead, for the seeded match library (build-bank.js).
 export const DEFAULT_FAST_MODEL = 'claude-haiku-5-5';
 const FAST_JOBS = new Set(['commentary', 'moderation', 'summary']);
 
 export class AiUnavailable extends Error {}
+
+const COMMENTARY_RULES = [
+  'You are a lively Twenty20 cricket commentator writing one line for a live text feed.',
+  'Write one or two short sentences, at most 30 words, about the ball you are given.',
+  'You are given the ball\'s data only. Describe what happened on it, using the bowler\'s and batters\' names.',
+  'You do not know the score, totals, milestones or match situation, so never mention them.',
+  'Never invent history, records, venues, fielders, field positions or player background.',
+  'Only use numbers that appear in the ball data. Plain text only: no markdown, emoji or quotation marks.',
+].join('\n');
+
+// What the model is told about a ball: its own data and nothing else.
+export function ballData(ball) {
+  return {
+    innings: ball.innings,
+    ball: `${ball.over - 1}.${ball.ballInOver}`,
+    bowler: ball.bowler,
+    batter: ball.striker,
+    nonStriker: ball.nonStriker,
+    what: describeBall(ball),
+    runsOffBat: ball.runsBat,
+    extras: ball.extras,
+    extraType: ball.extraType,
+    wicket: ball.wicketType ? { out: ball.playerOut, how: howOut(ball.wicketType) } : null,
+  };
+}
+
+const ALL_PLAYERS = Object.values(squads).flat();
+
+// Why a line doesn't fit its ball, or null when it does: too long, a number the ball doesn't
+// have, or an event or name that isn't on the ball (see check.js).
+export function checkLine(line, ball) {
+  if (!line || line.length > 240) return 'it was empty or too long';
+  // Events first: "six" on a four is also a number not on the ball, but this reason is clearer.
+  const problem = lineProblem(line, ball, { matchNames: ALL_PLAYERS });
+  if (problem) return problem;
+  const unknown = unknownNumbers(line, ballData(ball));
+  return unknown.length ? `it used numbers not on the ball: ${unknown.join(', ')}` : null;
+}
 
 // The AI's reason for blocking a chat message is shown to the sender, so it must look like one:
 // a single short sentence with no links, addresses, markup or quoted text. Anything else
@@ -73,35 +111,60 @@ export function createAi({
     model,
     fastModel,
 
-    // One or two lines of radio-style commentary for the ball just bowled.
-    // facts is the score after that ball. Returns the text, or throws.
-    async commentary(facts, ball, earlierLines = []) {
-      const what = `Innings ${ball.innings}, ball ${ball.over - 1}.${ball.ballInOver}: ${describeBall(ball)}`;
-      const seen = commentaryFacts(facts, ball.bowler); // only what this line needs
-      const text = await call('commentary', {
-        system: [
-          'You are a lively Twenty20 cricket commentator writing one line for a live text feed.',
-          'Write one or two short sentences, at most 30 words, about the ball you are given.',
-          'Use only the match facts you are given. Never invent history, records, venues or player background.',
-          'Only use numbers that appear in the facts. Plain text only: no markdown, emoji or quotation marks.',
-        ].join('\n'),
-        prompt: [
-          `<facts>\n${JSON.stringify(seen)}\n</facts>`,
-          earlierLines.length ? `<earlier_lines>\n${earlierLines.join('\n')}\n</earlier_lines>\nDon't repeat these.` : '',
-          `<ball>\n${what}\n</ball>`,
-        ].join('\n\n'),
-        maxTokens: 200, // about 30 words; thinking is off, so nothing else uses these
-        timeoutMs: 8000,
+    // One line of commentary for one ball, from that ball's data only (the brief: "generated
+    // from the ball data only"). Returns the text, or throws. A line that fails the checks is
+    // tried once more, with the reason, before giving up.
+    async commentary(ball, { earlierLines = [] } = {}) {
+      let problem = null;
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const text = await call('commentary', {
+          system: COMMENTARY_RULES,
+          prompt: [
+            `<ball>\n${JSON.stringify(ballData(ball))}\n</ball>`,
+            earlierLines.length ? `<earlier_lines>\n${earlierLines.join('\n')}\n</earlier_lines>\nDon't repeat these.` : '',
+            problem ? `Your last line for this ball was rejected: ${problem}. Write a new one that fits the ball exactly.` : '',
+          ].filter(Boolean).join('\n\n'),
+          maxTokens: 200, // about 30 words; thinking is off, so nothing else uses these
+          timeoutMs: 8000,
+        });
+        const line = text.replace(/\s+/g, ' ').trim();
+        problem = checkLine(line, ball);
+        if (!problem) return line;
+      }
+      throw new Error(`The commentary does not fit the ball: ${problem}`);
+    },
+
+    // Lines for many balls in one call, for the commentary bank written ahead of time.
+    // Returns an array the same length as balls: the line, or null where it failed the checks.
+    async commentaryBatch(balls) {
+      const result = await call('commentary', {
+        system: `${COMMENTARY_RULES}\nYou are given several balls, numbered. Write one line for each, in order. Vary the wording from ball to ball.`,
+        prompt: `<balls>\n${balls.map((ball, index) => `${index + 1}. ${JSON.stringify(ballData(ball))}`).join('\n')}\n</balls>`,
+        schema: {
+          type: 'object',
+          properties: {
+            lines: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: { n: { type: 'integer', description: 'The ball number' }, text: { type: 'string', description: 'The line for that ball' } },
+                required: ['n', 'text'],
+                additionalProperties: false,
+              },
+            },
+          },
+          required: ['lines'],
+          additionalProperties: false,
+        },
+        maxTokens: 60 * balls.length + 200,
+        timeoutMs: 90_000,
+        retries: 2,
       });
-      const line = text.replace(/\s+/g, ' ');
-      if (!line || line.length > 240) throw new Error('The commentary line was empty or too long');
-      const unknown = unknownNumbers(line, seen, what);
-      if (unknown.length) throw new Error(`The commentary used numbers not in the facts: ${unknown.join(', ')}`);
-      // The second check: the events and names in the line must match the ball.
-      const allowedNames = [...seen.batters.map((batter) => batter.name), seen.bowler?.name, seen.lastWicket?.name];
-      const problem = lineProblem(line, ball, { allowedNames, matchNames: namesInFacts(facts) });
-      if (problem) throw new Error(`The commentary does not match the ball: ${problem}`);
-      return line;
+      const byNumber = new Map((result.lines ?? []).map((line) => [line.n, String(line.text ?? '').replace(/\s+/g, ' ').trim()]));
+      return balls.map((ball, index) => {
+        const line = byNumber.get(index + 1);
+        return line && !checkLine(line, ball) ? line : null;
+      });
     },
 
     // Answers a fan's question from the facts alone. Returns { answer, grounded }.

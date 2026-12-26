@@ -91,34 +91,6 @@ export function buildFacts(score, recentBalls = []) {
   return facts;
 }
 
-// A short version of the facts for one commentary line: the innings being played, the batters
-// and bowler in this ball, the last few balls and the chase. About a quarter of the size of the
-// full facts, which matters when every ball gets a line. bowler is the name of this ball's bowler.
-export function commentaryFacts(facts, bowler) {
-  const live = facts.innings[facts.now.innings - 1] ?? facts.innings.at(-1);
-  const names = new Set([facts.now.striker, facts.now.nonStriker, live.lastWicket?.name].filter(Boolean));
-  const short = {
-    format: facts.format,
-    result: facts.result,
-    innings: live.innings,
-    battingTeam: live.battingTeam,
-    bowlingTeam: live.bowlingTeam,
-    score: { runs: live.runs, wickets: live.wickets, overs: live.overs, runRate: live.runRate },
-    batters: live.batting.filter((batter) => names.has(batter.name)),
-    bowler: live.bowling.find((figures) => figures.name === bowler) ?? null,
-    partnership: live.partnership,
-    lastWicket: live.lastWicket,
-    thisOver: facts.now.thisOver,
-    lastBalls: facts.lastBalls.slice(-6),
-  };
-  if (live.innings === 2) {
-    const first = facts.innings[0];
-    short.firstInnings = { battingTeam: first.battingTeam, runs: first.runs, wickets: first.wickets, overs: first.overs };
-  }
-  if (facts.chase) short.chase = facts.chase;
-  return short;
-}
-
 // What the data can never answer. Said to the AI so it refuses these instead of guessing.
 export const NOT_IN_THE_DATA = [
   'anything about earlier matches, seasons or careers',

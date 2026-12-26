@@ -1,4 +1,4 @@
-import { applyBall, bucketFor, createMatch, finishedOver, nextBall, replay } from '@krikbuzz/engine';
+import { applyBall, bucketFor, createMatch, finishedOver, nextBall, nextSeededBall, replay } from '@krikbuzz/engine';
 import { settleOver } from './predictions.js';
 
 // Reads and writes matches. Used by both the API server and the worker.
@@ -61,7 +61,17 @@ export async function scoreFor(db, match) {
 
 // Bowls and saves one ball. Because the score is rebuilt from the database every time,
 // the worker can stop and restart at any moment and carry on from the right place.
-export async function bowlBall(db, matchId) {
+// The seeded library settings, read the same way by the worker and the API servers (whose
+// simulate route bowls too). Without SIM_SEED, balls are invented at random and have no slot.
+export function simulationFromEnv(env = process.env) {
+  if (!env.SIM_SEED) return null;
+  const library = Number(env.SIM_LIBRARY ?? 100);
+  return { seed: env.SIM_SEED, library: library % 2 === 0 ? library : library + 1 };
+}
+
+// sim: { seed, library } to bowl the seeded library matches (see nextSeededBall), or null to
+// invent each ball at random (tests, and a server with no SIM_SEED).
+export async function bowlBall(db, matchId, sim = null) {
   const client = await db.connect();
   try {
     await client.query('BEGIN');
@@ -72,13 +82,13 @@ export async function bowlBall(db, matchId) {
       return null;
     }
     const { lastSeq, score } = await scoreFor(client, rows[0]);
-    const ball = nextBall(score);
+    const { slot = null, ...ball } = sim?.seed ? nextSeededBall(score, sim) : nextBall(score);
     const inserted = await client.query(
       `INSERT INTO balls (match_id, seq, cycle, innings, over, ball_in_over, striker, non_striker,
-                          bowler, runs_bat, extras, extra_type, wicket_type, player_out)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING *`,
+                          bowler, runs_bat, extras, extra_type, wicket_type, player_out, slot)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING *`,
       [matchId, lastSeq + 1, ball.cycle, ball.innings, ball.over, ball.ballInOver, ball.striker, ball.nonStriker,
-        ball.bowler, ball.runsBat, ball.extras, ball.extraType, ball.wicketType, ball.playerOut],
+        ball.bowler, ball.runsBat, ball.extras, ball.extraType, ball.wicketType, ball.playerOut, slot],
     );
     await client.query('UPDATE matches SET last_seq = $2, cycle = $3 WHERE id = $1', [matchId, lastSeq + 1, ball.cycle]);
     const after = applyBall(score, ball);

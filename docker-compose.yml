@@ -13,7 +13,10 @@ x-app: &app
     JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
     REDIS_URL: redis://redis:6379
     TRUST_PROXY: uniquelocal # the apps are reached only through Caddy, on the private network
-    # Optional. Without a key the app runs with plain commentary and no "Ask the match".
+    # The seeded match library. The worker and both apps (whose simulate route bowls too) share it.
+    SIM_SEED: ${SIM_SEED:-}
+    SIM_LIBRARY: ${SIM_LIBRARY:-100}
+    # Optional. Without a key: bank or plain commentary, rule-only chat, Ask from the data only.
     ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     AI_MODEL: ${AI_MODEL:-claude-opus-5-6}
     AI_FAST_MODEL: ${AI_FAST_MODEL:-claude-haiku-5-5}

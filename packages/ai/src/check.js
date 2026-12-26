@@ -37,12 +37,4 @@ export function lineProblem(line, ball, { allowedNames = [], matchNames = [] } =
   return null;
 }
 
-// Every player named in the full facts (both innings' batting and bowling).
-export function namesInFacts(facts) {
-  return (facts.innings ?? []).flatMap((innings) => [
-    ...(innings.batting ?? []).map((batter) => batter.name),
-    ...(innings.bowling ?? []).map((bowler) => bowler.name),
-  ]);
-}
-
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
