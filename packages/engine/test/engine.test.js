@@ -173,3 +173,26 @@ test('200 simulated matches obey the rules and replay to the same score', () => 
   const average = totals.reduce((a, b) => a + b) / totals.length;
   assert.ok(average > 140 && average < 180, `average first innings was ${average}`);
 });
+
+test('a seeded ball depends only on its place, so the loop replays the same matches', async () => {
+  const { applyBall: apply, createMatch: create, nextSeededBall: seeded } = await import('../src/index.js');
+  const play = (cycle, count, seed) => {
+    let score = create({ teamA: 'Mumbai Mavericks', teamB: 'Chennai Chargers', cycle });
+    const balls = [];
+    for (let i = 0; i < count; i += 1) {
+      const ball = seeded(score, { seed, library: 4 });
+      balls.push(ball);
+      score = apply(score, ball);
+    }
+    return balls;
+  };
+  const strip = (balls) => balls.map(({ cycle, ...rest }) => rest);
+  // Cycles 2 and 6 are the same library match (6 % 4 === 2): same balls, same slots.
+  assert.deepEqual(strip(play(2, 300, 'secret')), strip(play(6, 300, 'secret')));
+  assert.throws(() => seeded(create({ teamA: 'Mumbai Mavericks', teamB: 'Chennai Chargers', cycle: 1 }), { seed: 'x', library: 5 }));
+  // Another seed gives another match.
+  assert.notDeepEqual(strip(play(2, 60, 'secret')), strip(play(2, 60, 'other')));
+  // Slots name each ball's place, and match number one.
+  assert.equal(play(2, 1, 'secret')[0].slot, '2:1:1');
+  assert.ok(play(3, 300, 'secret').some((ball) => ball.slot.startsWith('3:2:')), 'reaches the second innings');
+});

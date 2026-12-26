@@ -45,7 +45,30 @@ function pickBowler(innings, random) {
 
 // Invents the next ball. Pass your own random function to get repeatable matches in tests.
 export function nextBall(match, random = Math.random) {
-  const current = match.result ? createMatch({ ...match, cycle: match.cycle + 1 }) : match;
+  return bowl(startOf(match), random);
+}
+
+// The demo loops through a fixed library of matches, so every ball can have its commentary
+// written once, ahead of time (see the commentary bank). Each ball is decided by a random
+// function seeded with its place: (seed, which library match, innings, delivery). So the same
+// place always gives the same ball, whichever process bowls it and however often the loop
+// comes round. The seed is a server secret: without it nobody can work out the balls to come.
+//
+// Returns the ball plus slot, the name of its place, e.g. "17:2:43".
+// library must be even: teams take turns to bat first by cycle, and an even library keeps the
+// same team batting first each time a match comes round.
+export function nextSeededBall(match, { seed, library = 100 }) {
+  if (!seed || library < 2 || library % 2 !== 0) throw new Error('nextSeededBall needs a seed and an even library size');
+  const current = startOf(match);
+  const innings = current.innings.at(-1);
+  const slot = `${current.cycle % library}:${current.innings.length}:${(innings.deliveries ?? 0) + 1}`;
+  return { ...bowl(current, seededRandom(`${seed}|${slot}`)), slot };
+}
+
+// A finished match gives way to the next one.
+const startOf = (match) => (match.result ? createMatch({ ...match, cycle: match.cycle + 1 }) : match);
+
+function bowl(current, random) {
   const innings = current.innings.at(-1);
   const outcome = pickWeighted(random() < WICKET_CHANCE ? WICKETS : OUTCOMES, random);
 
@@ -70,5 +93,22 @@ export function nextBall(match, random = Math.random) {
     wicketType: null,
     ...outcome,
     playerOut,
+  };
+}
+
+// A small, fast random generator (mulberry32) started from a text key, so a key always gives
+// the same numbers. Not for secrets: the secret is the seed inside the key.
+export function seededRandom(key) {
+  let h = 1779033703 ^ key.length;
+  for (let i = 0; i < key.length; i += 1) {
+    h = Math.imul(h ^ key.charCodeAt(i), 3432918353);
+    h = (h << 13) | (h >>> 19);
+  }
+  let state = h >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }

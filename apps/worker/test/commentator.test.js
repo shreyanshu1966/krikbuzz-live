@@ -34,11 +34,11 @@ after(async () => {
 });
 
 let matches = 0;
-async function matchWithBalls(count) {
+async function matchWithBalls(count, sim = null) {
   matches += 1;
   const id = `c${matches}`;
   await db.query("INSERT INTO matches (id, team_a, team_b) VALUES ($1, 'Mumbai Mavericks', 'Chennai Chargers')", [id]);
-  for (let i = 0; i < count; i += 1) await bowlBall(db, id);
+  for (let i = 0; i < count; i += 1) await bowlBall(db, id, sim);
   return id;
 }
 
@@ -70,9 +70,9 @@ test('without AI every ball gets the plain line', async () => {
 test('AI lines, with the plain line where the AI fails', async () => {
   const matchId = await matchWithBalls(6);
   const ai = {
-    async commentary(facts, ball) {
+    async commentary(ball) {
       if (ball.seq === 3) throw new Error('made up a number');
-      return `AI line for ${ball.seq}, ${facts.innings[0].runs} on the board`;
+      return `AI line for ${ball.seq}, ${ball.bowler} to ${ball.striker}`;
     },
   };
   const commentator = createCommentator({ db, ai, notifier: null, matchId, log: quiet });
@@ -86,7 +86,7 @@ test('a slow AI never holds more than three balls, and old balls go plain', asyn
   let atOnce = 0;
   let most = 0;
   const ai = {
-    async commentary(facts, ball) {
+    async commentary(ball) {
       atOnce += 1;
       most = Math.max(most, atOnce);
       await sleep(150);
@@ -103,6 +103,29 @@ test('a slow AI never holds more than three balls, and old balls go plain', asyn
   assert.ok(most <= 3, `at most 3 AI calls at once, saw ${most}`);
   assert.ok(saved.some((line) => line.source === 'plain'));
   assert.ok(saved.some((line) => line.source === 'ai'));
+});
+
+test('a seeded ball takes its line from the bank, unless the bank line was for another ball', async () => {
+  const { ballFingerprint } = await import('@krikbuzz/engine');
+  const { saveBankLines } = await import('@krikbuzz/store');
+  const matchId = await matchWithBalls(4, { seed: `test-${process.pid}`, library: 4 });
+  const { rows } = await db.query('SELECT * FROM balls WHERE match_id = $1 ORDER BY seq', [matchId]);
+  const toBall = (row) => ({ innings: row.innings, over: row.over, ballInOver: row.ball_in_over, striker: row.striker,
+    nonStriker: row.non_striker, bowler: row.bowler, runsBat: row.runs_bat, extras: row.extras, extraType: row.extra_type,
+    wicketType: row.wicket_type, playerOut: row.player_out });
+  assert.ok(rows.every((row) => /^\d+:1:\d+$/.test(row.slot)), 'seeded balls have slots');
+  await saveBankLines(db, [
+    { slot: rows[0].slot, fingerprint: ballFingerprint(toBall(rows[0])), text: 'Bank line one', model: 'test' },
+    { slot: rows[1].slot, fingerprint: 'another ball', text: 'Wrong ball', model: 'test' },
+  ]);
+  let liveCalls = 0;
+  const ai = { async commentary(ball) { liveCalls += 1; return `Live line ${ball.seq}`; } };
+  const commentator = createCommentator({ db, ai, notifier: null, matchId, log: quiet });
+  await runUntilDone(commentator, matchId, 4);
+  const saved = await lines(matchId);
+  assert.deepEqual(saved.map((line) => line.text), ['Bank line one', 'Live line 2', 'Live line 3', 'Live line 4']);
+  assert.ok(saved.every((line) => line.source === 'ai'));
+  assert.equal(liveCalls, 3); // the bank line cost no call
 });
 
 // Bowls until the first innings is over.

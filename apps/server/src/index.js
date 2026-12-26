@@ -6,10 +6,10 @@ import { loadConfig } from './config.js';
 const config = loadConfig();
 const db = createPool(config.databaseUrl);
 const notifier = createNotifier(config.redisUrl);
-// Without ANTHROPIC_API_KEY, ai is null: chat uses the rule checks only and "Ask" answers 503.
+// Without an AI key, ai is null: chat uses the word lists only and "Ask" answers from the data only.
 const ai = createAi({ allowCall: (kind) => takeAiCall(db, kind, config.aiCallsPerDay[kind] ?? 0) });
 const app = buildApp({ db, config, logger: true, notifier, ai });
-app.log.info(ai ? `AI on, model ${ai.model}` : 'AI off: no ANTHROPIC_API_KEY');
+app.log.info(ai ? `AI on: ${ai.provider}, ${ai.model} (Ask), ${ai.fastModel} (chat checks)` : 'AI off: no OPENROUTER_API_KEY or ANTHROPIC_API_KEY');
 
 await app.listen({ port: config.port, host: '0.0.0.0' });
 

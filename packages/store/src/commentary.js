@@ -18,7 +18,33 @@ export async function ballsWithoutCommentary(db, matchId, { lookback = 40 } = {}
      ORDER BY b.seq`,
     [matchId, lookback],
   );
-  return rows.map(toBall);
+  // slot is kept out of toBall (fans don't need it) but the commentator looks lines up by it.
+  return rows.map((row) => ({ ...toBall(row), slot: row.slot }));
+}
+
+// The line written ahead for a slot, or null. fingerprint must match the ball now in the slot.
+export async function getBankLine(db, slot, fingerprint) {
+  if (!slot) return null;
+  const { rows } = await db.query('SELECT text FROM commentary_bank WHERE slot = $1 AND fingerprint = $2', [slot, fingerprint]);
+  return rows[0]?.text ?? null;
+}
+
+// Saves lines written ahead. A slot keeps its first line; rerunning the script only fills gaps.
+export async function saveBankLines(db, lines) {
+  if (lines.length === 0) return 0;
+  const { rowCount } = await db.query(
+    `INSERT INTO commentary_bank (slot, fingerprint, text, model)
+     SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::text[])
+     ON CONFLICT (slot) DO NOTHING`,
+    [lines.map((l) => l.slot), lines.map((l) => l.fingerprint), lines.map((l) => l.text), lines.map((l) => l.model)],
+  );
+  return rowCount;
+}
+
+// The slots that already have a line, with the ball each was written for.
+export async function bankFingerprints(db) {
+  const { rows } = await db.query('SELECT slot, fingerprint FROM commentary_bank');
+  return new Map(rows.map((row) => [row.slot, row.fingerprint]));
 }
 
 // The score just after one ball, and the balls of that match up to it, for the AI's facts.

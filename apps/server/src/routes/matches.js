@@ -38,7 +38,7 @@ export async function matchRoutes(app, { db, config, hub, notifier }) {
     const { balls: count } = simulateSchema.parse(request.body ?? {});
     const balls = [];
     for (let i = 0; i < count; i += 1) {
-      const result = await bowlBall(db, request.params.id);
+      const result = await bowlBall(db, request.params.id, config.sim);
       if (!result) return notFound(reply);
       balls.push(result.ball);
     }

@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { createAi } from '@krikbuzz/ai';
-import { bowlBall, createNotifier, createPool, deleteOldBalls, deleteOldChat, takeAiCall } from '@krikbuzz/store';
+import { bowlBall, createNotifier, createPool, deleteOldBalls, deleteOldChat, simulationFromEnv, takeAiCall } from '@krikbuzz/store';
 import webpush from 'web-push';
 import { createCommentator } from './commentator.js';
 import { createPusher } from './pusher.js';
@@ -8,14 +8,17 @@ import { createSummarizer } from './summarizer.js';
 
 // Keeps the demo match going for ever. Run only one worker, or balls will come too fast.
 const MATCH_ID = 'demo';
-const BALL_EVERY_MS = 2500; // the brief allows at most 3000
+const BALL_EVERY_MS = 2800; // the brief asks for at least one ball every 3 seconds
 const CLEAN_EVERY_MS = 60 * 60 * 1000;
 
 const db = createPool(process.env.DATABASE_URL);
+// The seeded library of matches: each ball's commentary can then be written once, ahead of time.
+const sim = simulationFromEnv();
 // Tells the API servers a ball is saved, so they send it at once instead of at their next poll.
 const notifier = createNotifier(process.env.REDIS_URL);
-// Without ANTHROPIC_API_KEY, ai is null and every ball gets the plain line.
-// A safety net, not a budget: one ball every 2.5 seconds is about 34,600 lines a day.
+// Without an AI key, ai is null: balls get their bank line, or the plain line.
+// Live lines are only for balls with no line in the bank. The cap is a safety net: one ball
+// every 2.8 seconds is about 30,900 balls a day.
 const commentaryPerDay = Number(process.env.AI_COMMENTARY_PER_DAY ?? 40000);
 const ai = createAi({ allowCall: (kind) => takeAiCall(db, kind, commentaryPerDay) });
 const commentator = createCommentator({ db, ai, notifier, matchId: MATCH_ID });
@@ -29,7 +32,8 @@ const summaryTimer = setInterval(() => {
 // Wicket alerts need the VAPID key pair (see .env.example). Without it they are off.
 const vapid = process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY;
 if (vapid) webpush.setVapidDetails(process.env.VAPID_SUBJECT || 'mailto:admin@krikbuzz.test', process.env.VAPID_PUBLIC_KEY, process.env.VAPID_PRIVATE_KEY);
-const pusher = vapid && createPusher({ db, send: (subscription, payload, options) => webpush.sendNotification(subscription, payload, options), matchId: MATCH_ID });
+// null, not '', without keys: pusher?.ball() must skip, or the clean-up after it never runs.
+const pusher = vapid ? createPusher({ db, send: (subscription, payload, options) => webpush.sendNotification(subscription, payload, options), matchId: MATCH_ID }) : null;
 let running = true;
 for (const signal of ['SIGTERM', 'SIGINT']) {
   process.once(signal, () => {
@@ -37,13 +41,13 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
   });
 }
 
-console.log(`Worker started, commentary by ${ai ? ai.fastModel : 'plain lines only (no ANTHROPIC_API_KEY)'}, wicket alerts ${pusher ? 'on' : 'off (no VAPID keys)'}`);
+console.log(`Worker started: ${sim ? `seeded library of ${sim.library} matches` : 'random balls (no SIM_SEED)'}, live commentary by ${ai ? `${ai.provider} ${ai.fastModel}` : 'nobody (no AI key)'}, wicket alerts ${pusher ? 'on' : 'off (no VAPID keys)'}`);
 let nextBallAt = Date.now();
 let nextCleanAt = Date.now();
 
 while (running) {
   try {
-    const result = await bowlBall(db, MATCH_ID);
+    const result = await bowlBall(db, MATCH_ID, sim);
     if (result) {
       await notifier.publish(MATCH_ID, result.ball.seq);
       pusher?.ball(result.ball, result.score); // not awaited: alerts never slow the feed

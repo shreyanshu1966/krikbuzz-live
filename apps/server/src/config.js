@@ -1,3 +1,5 @@
+import { simulationFromEnv } from '@krikbuzz/store';
+
 // Reads settings from the environment and stops at once if a required one is missing.
 function required(name) {
   const value = process.env[name];
@@ -16,6 +18,7 @@ export function loadConfig() {
     pollMs: Number(process.env.POLL_MS ?? 500), // a safety net: one cheap query per match, not per fan
     trustProxy: process.env.TRUST_PROXY || false, // 'uniquelocal' behind Caddy in Docker (see app.js)
     vapidPublicKey: process.env.VAPID_PUBLIC_KEY || null, // optional: without it wicket alerts are off
+    sim: simulationFromEnv(), // the seeded match library; must match the worker's
     // Daily caps on AI calls, so a flood of questions or messages can't run up the bill.
     aiCallsPerDay: {
       ask: Number(process.env.AI_ASK_PER_DAY ?? 500), // the bigger model: the costliest call
