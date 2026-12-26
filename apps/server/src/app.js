@@ -17,7 +17,10 @@ export function buildApp({
   db, config, logger = false, notifier = null, ai = null,
   moderate = createModerator({ classify: ai && ((text) => ai.classify(text)), timeoutMs: 6000 }),
 }) {
-  const app = Fastify({ logger, bodyLimit: 16 * 1024 });
+  // Behind Caddy, the fan's address arrives in X-Forwarded-For. Only proxies on the private
+  // network are trusted (TRUST_PROXY=uniquelocal): the address used is the one Caddy saw,
+  // so a fan can't pretend to be someone else by sending the header themselves.
+  const app = Fastify({ logger, bodyLimit: 16 * 1024, trustProxy: config.trustProxy ?? false });
 
   // Live balls go out over WebSockets on /ws, on the same port as the API.
   const hub = createHub({ db, log: app.log, pollMs: config.pollMs });

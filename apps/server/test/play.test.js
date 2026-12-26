@@ -201,6 +201,25 @@ test('the over is scored 10, 3 or 0 by bucket, and the leaderboard ranks fans', 
   assert.equal(mine.me.you, true);
 });
 
+test('the all-time board keeps points when a new run starts; "this match" starts again', async () => {
+  const matchId = await newMatch();
+  const fan = await newFan('Keeper');
+  assert.equal((await predict(matchId, fan, { innings: 1, over: 1, bucket: '6-10' })).statusCode, 201);
+  const score = await bowlThroughOver(matchId, 1);
+  const points = { '0-5': 3, '6-10': 10, '11+': 3 }[bucketFor(score.innings[0].overs[0].runs)];
+
+  const board = async (query = '') => (await call('GET', `/api/matches/${matchId}/leaderboard${query}`, { token: fan })).json();
+  assert.equal((await board()).scope, 'all');
+  assert.equal((await board()).me.points, points);
+  assert.equal((await board('?scope=match')).me.points, points);
+
+  // A later run of the match, with the old predictions cleared away as deleteOldBalls does.
+  await db.query('UPDATE matches SET cycle = cycle + 5 WHERE id = $1', [matchId]);
+  await db.query('DELETE FROM predictions WHERE match_id = $1', [matchId]);
+  assert.equal((await board('?scope=match')).me, null);
+  assert.deepEqual([(await board()).me.points, (await board()).me.settled], [points, 1]);
+});
+
 const chat = (matchId, token, text) => call('POST', `/api/matches/${matchId}/chat`, { token, body: { text } });
 
 test('chat needs a login and some text, and refused messages get 422', async () => {

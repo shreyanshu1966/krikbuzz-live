@@ -71,8 +71,10 @@ async function newFan() {
   return res.json().token;
 }
 
-test('asking needs a login and a question', async () => {
-  assert.equal((await call(app, 'POST', '/api/matches/ai1/ask', { body: { question: 'Score?' } })).statusCode, 401);
+test('anyone can ask, with or without a login, but a question is needed', async () => {
+  const guest = await app.inject({ method: 'POST', url: '/api/matches/ai1/ask', payload: { question: 'Score?' }, remoteAddress: '10.0.0.1' });
+  assert.equal(guest.statusCode, 200);
+  assert.equal(typeof guest.json().answer, 'string');
   const token = await newFan();
   assert.equal((await call(app, 'POST', '/api/matches/ai1/ask', { token, body: { question: '   ' } })).statusCode, 400);
   assert.equal((await call(app, 'POST', '/api/matches/ai1/ask', { token, body: { question: 'x'.repeat(201) } })).statusCode, 400);
@@ -99,6 +101,31 @@ test('ask allows 3 questions every 30 seconds', async () => {
   assert.deepEqual(codes, [200, 200, 200, 429]);
   // The chat limit is separate.
   assert.equal((await call(app, 'POST', '/api/matches/ai1/chat', { token, body: { text: 'Great over' } })).statusCode, 201);
+});
+
+test('guests are limited by address: 6 a minute each, and a forged X-Forwarded-For changes nothing', async () => {
+  const ask = (remoteAddress, headers = {}) =>
+    app.inject({ method: 'POST', url: '/api/matches/ai1/ask', payload: { question: 'Score?' }, remoteAddress, headers }).then((r) => r.statusCode);
+  const codes = [];
+  for (let i = 0; i < 7; i += 1) codes.push(await ask('10.0.0.2', { 'x-forwarded-for': `9.9.9.${i}` }));
+  assert.deepEqual(codes, [200, 200, 200, 200, 200, 200, 429]);
+  assert.equal(await ask('10.0.0.3'), 200); // another address has its own allowance
+});
+
+test('behind the proxy (TRUST_PROXY=uniquelocal) the address Caddy adds is the one counted', async () => {
+  const proxied = buildApp({ db, config: { ...config, trustProxy: 'uniquelocal' }, ai: fakeAi });
+  try {
+    const ask = (forwarded) =>
+      proxied.inject({ method: 'POST', url: '/api/matches/ai1/ask', payload: { question: 'Score?' }, remoteAddress: '172.18.0.5', headers: { 'x-forwarded-for': forwarded } }).then((r) => r.statusCode);
+    const codes = [];
+    for (let i = 0; i < 7; i += 1) codes.push(await ask('203.0.113.7'));
+    assert.deepEqual(codes, [200, 200, 200, 200, 200, 200, 429]);
+    // A fan adding their own header first is still counted by the address Caddy saw.
+    assert.equal(await ask('1.2.3.4, 203.0.113.7'), 429);
+    assert.equal(await ask('203.0.113.8'), 200);
+  } finally {
+    await proxied.close();
+  }
 });
 
 test('ask answers 503 when the AI is off, down or out of budget', async () => {

@@ -55,7 +55,7 @@ export function Ask({ matchId, token }) {
         />
         <button disabled={blocked || question.trim() === ''}>{busy ? 'Thinking…' : waitSeconds > 0 ? `Wait ${waitSeconds}s` : 'Ask'}</button>
         <p id="ask-help" className={error ? 'error chat-help' : 'quiet-text chat-help'} role={error ? 'alert' : undefined}>
-          {error || (token ? 'Answers use this match’s live data only. 3 questions every 30 seconds.' : 'Log in to ask a question.')}
+          {error || `Answers use this match’s live data only. ${token ? '3 questions every 30 seconds' : '6 questions a minute'}.`}
         </p>
       </form>
       {answers.length === 0 && (

@@ -1,4 +1,5 @@
 import { loginSchema, signupSchema } from '@krikbuzz/shared';
+import { clearLoginFailures, loginWait, recordLoginFailure } from '@krikbuzz/store';
 import { checkPassword, createToken, hashPassword } from '../auth.js';
 
 const UNIQUE_VIOLATION = '23505'; // Postgres error code
@@ -27,14 +28,22 @@ export async function authRoutes(app, { db, config }) {
 
   app.post('/api/auth/login', async (request, reply) => {
     const { email, password } = loginSchema.parse(request.body);
+    // Checked before the (slow) password check, so a flood of guesses costs us little.
+    const wait = await loginWait(db, email);
+    if (wait) {
+      reply.header('Retry-After', Math.ceil(wait / 1000));
+      return reply.code(429).send({ error: 'Too many wrong passwords. Try again in a few minutes.', retryAfterMs: wait });
+    }
     const { rows } = await db.query(
       'SELECT id, email, name, role, password_hash FROM users WHERE email = $1',
       [email],
     );
     const passwordOk = await checkPassword(rows[0]?.password_hash ?? dummyHash, password);
     if (!rows[0] || !passwordOk) {
+      await recordLoginFailure(db, email);
       return reply.code(401).send({ error: 'Wrong email or password' });
     }
+    await clearLoginFailures(db, email);
     const { password_hash, ...user } = rows[0];
     return { token: createToken(user, config.jwtSecret), user };
   });
