@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { describeBall } from '@krikbuzz/engine';
+import { lineProblem, namesInFacts } from './check.js';
 import { commentaryFacts, NOT_IN_THE_DATA, unknownNumbers } from './facts.js';
 
 // The three AI jobs: a commentary line per ball, answers to fans' questions, and chat moderation.
@@ -96,6 +97,10 @@ export function createAi({
       if (!line || line.length > 240) throw new Error('The commentary line was empty or too long');
       const unknown = unknownNumbers(line, seen, what);
       if (unknown.length) throw new Error(`The commentary used numbers not in the facts: ${unknown.join(', ')}`);
+      // The second check: the events and names in the line must match the ball.
+      const allowedNames = [...seen.batters.map((batter) => batter.name), seen.bowler?.name, seen.lastWicket?.name];
+      const problem = lineProblem(line, ball, { allowedNames, matchNames: namesInFacts(facts) });
+      if (problem) throw new Error(`The commentary does not match the ball: ${problem}`);
       return line;
     },
 
