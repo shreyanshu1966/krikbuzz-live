@@ -14,6 +14,7 @@ export function loadConfig() {
     jwtSecret,
     redisUrl: process.env.REDIS_URL || null, // optional: without it servers poll for new balls
     pollMs: Number(process.env.POLL_MS ?? 500), // a safety net: one cheap query per match, not per fan
+    vapidPublicKey: process.env.VAPID_PUBLIC_KEY || null, // optional: without it wicket alerts are off
     // Daily caps on AI calls, so a flood of questions or messages can't run up the bill.
     aiCallsPerDay: {
       ask: Number(process.env.AI_ASK_PER_DAY ?? 500), // the bigger model: the costliest call
