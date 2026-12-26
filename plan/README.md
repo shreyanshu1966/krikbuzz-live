@@ -1,5 +1,7 @@
 # Krikbuzz Live plan
 
+> This is the plan written on 21 Dec and updated as the work went on. For how the finished project works, see [README.md](../README.md) and [ARCHITECTURE.md](../ARCHITECTURE.md).
+
 Deadline: **Sunday 27 December 2026, 11:59 PM IST**. Aim to submit by 6 PM. The live link must stay up until 31 January 2027.
 
 Marks are split 50% project and 50% a 20-minute walkthrough of the code.
@@ -17,10 +19,10 @@ Marks are split 50% project and 50% a 20-minute walkthrough of the code.
 - [x] React and Node in plain JavaScript, no TypeScript
 - [x] Deploy on our own server with Docker Compose
 - [x] AI tools are allowed, but every line must be understood
-- [ ] Confirm the logo and palette
-- [ ] Server details: operating system, memory, domain, ports 80 and 443
-- [ ] LLM provider: Claude (Anthropic API key needed in .env), daily call caps built in
-- [ ] First bonus, needed by Saturday. Suggested: offline scorecard
+- [x] Confirm the logo and palette
+- [x] Server details: Ubuntu 24.04 VPS (KVM 2), own subdomain, ports 80 and 443
+- [x] LLM provider: OpenRouter with DeepSeek V4.1 Flash (changed on 26 Dec to keep the cost low; Anthropic stays as an option), daily call caps built in
+- [x] First bonus: offline scorecard (PWA), then voice Ask and wicket alerts
 
 ## Schedule
 
@@ -30,7 +32,7 @@ Marks are split 50% project and 50% a 20-minute walkthrough of the code.
 - [x] Docker Compose with two app instances behind Caddy
 - [x] API tests and a GitHub test workflow (the workflow has not run yet)
 - [x] Logo, palette and first styled page
-- [ ] Public GitHub repository
+- [x] Public GitHub repository
 - [ ] Deployed with HTTPS
 
 Done when `/api/health` works on the public link and a fan gets 403 on the admin route.
@@ -67,7 +69,7 @@ Done when 100 simultaneous attempts by one fan save one prediction, and none are
 - [x] LLM moderation (rule checks first; AI down = 503, budget used up = rules only)
 - [x] Daily budget limits
 - [x] Innings summary (G2): 3 highlights from the engine, AI or plain summary, card at the top of the ball feed
-- [ ] Try it with a real ANTHROPIC_API_KEY and run the 40 test questions
+- [ ] Try it with a real OPENROUTER_API_KEY and run the 40 test questions
 
 Done when all 40 test questions pass and turning the LLM off does not slow the feed.
 
@@ -77,7 +79,7 @@ Done when all 40 test questions pass and turning the LLM off does not slow the f
 - [ ] Check on a real phone
 - [x] Offline scorecard: service worker keeps the app, the last score is saved in the browser
 - [x] Voice ask: browser speech recognition fills and sends the question, spoken answers are read aloud; no mic where unsupported
-- [ ] `ARCHITECTURE.md` and the full `README.md`
+- [x] `ARCHITECTURE.md` and the full `README.md`
 
 Features freeze tonight.
 

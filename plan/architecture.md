@@ -1,6 +1,6 @@
 # Architecture
 
-Items marked *planned* are not built yet.
+Written as the plan on 21 Dec. Everything here is now built; the current design is in [ARCHITECTURE.md](../ARCHITECTURE.md).
 
 ```text
 Worker --1 save--> Postgres
@@ -17,16 +17,16 @@ A ball is saved before it is published, so anything a fan sees can be replayed. 
 | Part | Job |
 |---|---|
 | `apps/web` | React app |
-| `apps/server` | Fastify API, and the WebSocket hub (*planned*) |
-| `apps/worker` | Bowls the demo match. Prediction scoring and AI jobs (*planned*) |
+| `apps/server` | Fastify API, and the WebSocket hub |
+| `apps/worker` | Bowls the demo match. Prediction scoring and AI jobs |
 | `packages/engine` | Cricket rules and simulator, as pure functions |
 | `packages/store` | Saving and loading matches, shared by the server and worker |
 | `packages/shared` | Input validation rules |
 | Postgres | The permanent record |
-| Redis | Passes balls between instances, and chat rate limits (*planned*) |
+| Redis | Passes balls between instances, and chat rate limits |
 | Caddy | HTTPS, the web files, and sharing requests between instances |
 
-## Connecting with `since=N` (planned)
+## Connecting with `since=N`
 
 1. Add the socket to the match, and hold its live balls in a buffer.
 2. Read every ball after N from Postgres and send them in order.
@@ -38,11 +38,11 @@ Subscribing before reading closes the gap in which a ball could be missed.
 ## Rules for the ball sequence
 
 - `seq` never restarts. The demo loops into a new `cycle`, but `seq` keeps climbing, so a returning fan's position stays valid.
-- Bowl every 2.5 seconds, including between overs and innings.
+- Bowl every 2.8 seconds (the brief asks for at least one ball every 3 seconds), including between overs and innings.
 - That is about 34,560 balls a day. Keep the current cycle and the last three, and delete older balls. Keep predictions and points.
 - If a fan asks for a deleted `seq`, send everything still kept and report the oldest one available.
 
-## When something fails (planned)
+## When something fails
 
 | Failure | Response |
 |---|---|
