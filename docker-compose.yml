@@ -1,0 +1,82 @@
+name: krikbuzz
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
+x-app: &app
+  image: krikbuzz-server
+  restart: unless-stopped
+  logging: *logging
+  environment: &app-env
+    DATABASE_URL: postgres://krikbuzz:${POSTGRES_PASSWORD}@postgres:5432/krikbuzz
+    JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+    REDIS_URL: redis://redis:6379
+    TRUST_PROXY: uniquelocal # the apps are reached only through Caddy, on the private network
+    # Optional. Without a key the app runs with plain commentary and no "Ask the match".
+    ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    AI_MODEL: ${AI_MODEL:-claude-opus-5-6}
+    AI_FAST_MODEL: ${AI_FAST_MODEL:-claude-haiku-5-5}
+    AI_COMMENTARY_PER_DAY: ${AI_COMMENTARY_PER_DAY:-40000}
+    AI_ASK_PER_DAY: ${AI_ASK_PER_DAY:-500}
+    AI_CALLS_PER_DAY: ${AI_CALLS_PER_DAY:-3000}
+    VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+    VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+    VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:admin@krikbuzz.test}
+  depends_on:
+    migrate: { condition: service_completed_successfully }
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      POSTGRES_USER: krikbuzz
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: pg_isready -U krikbuzz -h 127.0.0.1
+      interval: 3s
+      retries: 20
+
+  redis: # carries "new ball" nudges to both app instances; holds no data worth keeping
+    command: redis-server --save "" --appendonly no
+    image: redis:7-alpine
+    restart: unless-stopped
+    logging: *logging
+
+  migrate:
+    image: krikbuzz-server
+    build: { context: ., dockerfile: apps/server/Dockerfile }
+    command: node apps/server/src/migrate.js
+    logging: *logging
+    environment:
+      <<: *app-env
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  app-a: *app
+  app-b: *app
+
+  worker: # bowls the demo match; run only one
+    <<: *app
+    command: node apps/worker/src/index.js
+
+  web:
+    build: { context: ., dockerfile: apps/web/Dockerfile }
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    ports:
+      - ${HTTP_PORT:-80}:80
+      - ${HTTPS_PORT:-443}:443
+    volumes: [caddy:/data]
+    depends_on: [app-a, app-b]
+
+volumes:
+  pgdata:
+  caddy:
