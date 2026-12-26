@@ -9,7 +9,13 @@ const round = (value, places = 2) => Number(value.toFixed(places));
 // Runs per 100 balls.
 const strikeRate = (runs, balls) => (balls === 0 ? 0 : round((runs / balls) * 100, 1));
 
-function battingFacts(innings) {
+// finished: the innings is over, so the two batters left are "not out", not batting.
+function battingFacts(innings, finished) {
+  const status = (name, batter) => {
+    if (batter.out) return `out, ${howOut(batter.out)}`;
+    if (finished) return 'not out';
+    return name === innings.striker ? 'batting, on strike' : name === innings.nonStriker ? 'batting' : 'not out';
+  };
   return Object.entries(innings.batters).map(([name, batter]) => ({
     name,
     runs: batter.runs,
@@ -17,7 +23,7 @@ function battingFacts(innings) {
     fours: batter.fours,
     sixes: batter.sixes,
     strikeRate: strikeRate(batter.runs, batter.balls),
-    status: batter.out ? `out, ${howOut(batter.out)}` : name === innings.striker ? 'batting, on strike' : name === innings.nonStriker ? 'batting' : 'not out',
+    status: status(name, batter),
   }));
 }
 
@@ -31,7 +37,7 @@ function bowlingFacts(innings) {
   }));
 }
 
-function inningsFacts(innings, number) {
+function inningsFacts(innings, number, finished) {
   return {
     innings: number,
     battingTeam: innings.battingTeam,
@@ -41,7 +47,7 @@ function inningsFacts(innings, number) {
     overs: oversText(innings.legalBalls),
     extras: innings.extras,
     runRate: round(runRate(innings.runs, innings.legalBalls)),
-    batting: battingFacts(innings),
+    batting: battingFacts(innings, finished),
     bowling: bowlingFacts(innings),
     runsInEachOver: innings.overs.map((over, index) => ({ over: index + 1, runs: over.runs, wickets: over.wickets })),
     partnership: innings.partnership,
@@ -56,7 +62,7 @@ export function buildFacts(score, recentBalls = []) {
     format: 'Twenty20: 20 overs per side, 6 balls per over',
     teams: [score.teamA, score.teamB],
     result: score.result,
-    innings: score.innings.map((innings, index) => inningsFacts(innings, index + 1)),
+    innings: score.innings.map((innings, index) => inningsFacts(innings, index + 1, index < score.innings.length - 1 || Boolean(score.result))),
     now: {
       innings: score.innings.length,
       over: Math.min(20, Math.floor(current.legalBalls / 6) + 1),

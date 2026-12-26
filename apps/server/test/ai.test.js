@@ -81,12 +81,19 @@ test('anyone can ask, with or without a login, but a question is needed', async 
   assert.equal((await call(app, 'POST', '/api/matches/nope/ask', { token, body: { question: 'Score?' } })).statusCode, 404);
 });
 
-test('ask answers from the live score and passes the refusal through', async () => {
+test('common questions are answered in code from the live score, the rest by the AI', async () => {
   const token = await newFan();
+  const before = questions.length;
   const res = await call(app, 'POST', '/api/matches/ai1/ask', { token, body: { question: 'What is the score?' } });
   assert.equal(res.statusCode, 200);
   const { rows } = await db.query("SELECT sum(runs_bat + extras)::int AS runs FROM balls WHERE match_id = 'ai1' AND innings = 1");
-  assert.deepEqual(res.json(), { answer: `Mumbai Mavericks have ${rows[0].runs}.`, grounded: true, lastSeq: 8 });
+  assert.equal(res.json().source, 'data');
+  assert.equal(res.json().grounded, true);
+  assert.match(res.json().answer, new RegExp(`^Mumbai Mavericks are ${rows[0].runs}/`));
+  assert.equal(questions.length, before); // no AI call
+
+  const open = await call(app, 'POST', '/api/matches/ai1/ask', { token, body: { question: 'Describe the innings so far' } });
+  assert.deepEqual(open.json(), { answer: `Mumbai Mavericks have ${rows[0].runs}.`, grounded: true, source: 'ai', lastSeq: 8 });
   // The facts given to the AI are the engine's, built from every ball.
   assert.equal(questions.at(-1).facts.innings[0].runs, rows[0].runs);
 
@@ -128,16 +135,23 @@ test('behind the proxy (TRUST_PROXY=uniquelocal) the address Caddy adds is the o
   }
 });
 
-test('ask answers 503 when the AI is off, down or out of budget', async () => {
+test('with the AI off or out of budget, Ask still answers from the data; a failed call is 503', async () => {
   const token = await newFan();
-  assert.equal((await call(noAi, 'POST', '/api/matches/ai1/ask', { token, body: { question: 'Score?' } })).statusCode, 503);
+  const quick = await call(noAi, 'POST', '/api/matches/ai1/ask', { token, body: { question: 'Score?' } });
+  assert.equal(quick.statusCode, 200);
+  assert.equal(quick.json().source, 'data');
+  const other = await call(noAi, 'POST', '/api/matches/ai1/ask', { token, body: { question: 'Describe the innings' } });
+  assert.equal(other.statusCode, 200);
+  assert.equal(other.json().grounded, false);
+  assert.match(other.json().answer, /Without the AI I can answer/);
+  const otherFan = await newFan(); // 3 questions per 30 s each
   try {
     aiMode = 'down';
-    assert.equal((await call(app, 'POST', '/api/matches/ai1/ask', { token, body: { question: 'Score?' } })).statusCode, 503);
+    assert.equal((await call(app, 'POST', '/api/matches/ai1/ask', { token: otherFan, body: { question: 'Describe the innings' } })).statusCode, 503);
     aiMode = 'budget';
-    const res = await call(app, 'POST', '/api/matches/ai1/ask', { token, body: { question: 'Score?' } });
-    assert.equal(res.statusCode, 503);
-    assert.match(res.json().error, /tomorrow/);
+    const res = await call(app, 'POST', '/api/matches/ai1/ask', { token: otherFan, body: { question: 'Describe the innings' } });
+    assert.equal(res.statusCode, 200);
+    assert.match(res.json().answer, /Without the AI I can answer/);
   } finally {
     aiMode = 'ok';
   }

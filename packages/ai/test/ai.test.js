@@ -40,7 +40,7 @@ test('facts match the scorecard', () => {
   assert.equal(facts.innings[0].batting.reduce((sum, b) => sum + b.runs, 0) + first.extras, first.runs);
   assert.equal(facts.innings[0].runsInEachOver.reduce((sum, over) => sum + over.runs, 0), first.runs);
   assert.equal(facts.lastBalls.length, 12);
-  if (!score.result) {
+  if (score.target !== null && !score.result) { // a long first innings (many extras) may still be going
     assert.equal(facts.chase.target, score.target);
     assert.equal(facts.chase.runsNeeded, score.target - score.innings[1].runs);
     assert.equal(facts.chase.ballsLeft, 120 - score.innings[1].legalBalls);
