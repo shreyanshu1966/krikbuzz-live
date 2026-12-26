@@ -175,3 +175,12 @@ test('simultaneous simulate calls give an unbroken sequence and a matching score
   assert.equal((await post('/api/matches/demo/simulate', { balls: 1000 }, token)).statusCode, 400);
   assert.equal((await post('/api/matches/nope/simulate', {}, token)).statusCode, 404);
 });
+
+test('simulated demo fans cannot log in', async () => {
+  const { ensureDemoFans } = await import('@krikbuzz/store');
+  const [fan] = await ensureDemoFans(db, ['Demo Fan']);
+  const { rows } = await db.query('SELECT email FROM users WHERE id = $1', [fan.id]);
+  for (const password of ['!', '', 'secret123']) {
+    assert.equal((await post('/api/auth/login', { email: rows[0].email, password })).statusCode, 401);
+  }
+});

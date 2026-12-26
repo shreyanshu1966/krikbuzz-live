@@ -380,6 +380,7 @@ small { display: block; font-size: 14px; color: var(--quiet); font-weight: 400; 
   height: min(60vh, 520px); overflow-y: auto; overscroll-behavior: contain;
   background: var(--field); border: 2px solid var(--line); border-radius: 14px;
 }
+.chat-note { margin: 0; font-size: 14px; }
 .chat-list li { max-width: 90%; }
 .chat-list li.mine { align-self: flex-end; text-align: right; }
 .chat-list li.follows { margin-top: -6px; }

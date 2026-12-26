@@ -47,6 +47,7 @@ export function Chat({ matchId, chat, error: loadError, token, onLogin, onSent }
 
   return (
     <div className="chat">
+      <p className="chat-note quiet-text">Some fans here are simulated for the demo. Messages you send are real.</p>
       <ol
         ref={listRef}
         className="chat-list"

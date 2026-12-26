@@ -3,6 +3,7 @@ import { createAi } from '@krikbuzz/ai';
 import { bowlBall, createNotifier, createPool, deleteOldBalls, deleteOldChat, simulationFromEnv, takeAiCall } from '@krikbuzz/store';
 import webpush from 'web-push';
 import { createCommentator } from './commentator.js';
+import { createCrowd } from './crowd.js';
 import { createPusher } from './pusher.js';
 import { createSummarizer } from './summarizer.js';
 
@@ -25,6 +26,9 @@ const commentator = createCommentator({ db, ai, notifier, matchId: MATCH_ID });
 const commentatorTimer = setInterval(() => {
   commentator.tick().catch((error) => console.error('Commentary check failed:', error.message));
 }, 400);
+// Simulated fans keep the chat lively between real visitors (DEMO_FANS=off turns them off).
+const crowd = process.env.DEMO_FANS === 'off' ? null : createCrowd({ db, notifier, matchId: MATCH_ID });
+const crowdTimer = crowd && setInterval(() => crowd.tick(), 1000);
 const summarizer = createSummarizer({ db, ai, notifier, matchId: MATCH_ID });
 const summaryTimer = setInterval(() => {
   summarizer.tick().catch((error) => console.error('Summary check failed:', error.message));
@@ -41,7 +45,7 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
   });
 }
 
-console.log(`Worker started: ${sim ? `seeded library of ${sim.library} matches` : 'random balls (no SIM_SEED)'}, live commentary by ${ai ? `${ai.provider} ${ai.fastModel}` : 'nobody (no AI key)'}, wicket alerts ${pusher ? 'on' : 'off (no VAPID keys)'}`);
+console.log(`Worker started: ${sim ? `seeded library of ${sim.library} matches` : 'random balls (no SIM_SEED)'}, live commentary by ${ai ? `${ai.provider} ${ai.fastModel}` : 'nobody (no AI key)'}, wicket alerts ${pusher ? 'on' : 'off (no VAPID keys)'}, demo fans ${crowd ? 'on' : 'off'}`);
 let nextBallAt = Date.now();
 let nextCleanAt = Date.now();
 
@@ -65,6 +69,7 @@ while (running) {
 }
 clearInterval(commentatorTimer);
 clearInterval(summaryTimer);
+clearInterval(crowdTimer);
 while (commentator.busy() || summarizer.busy() || pusher?.busy()) await sleep(100); // let lines being written finish
 await notifier.close();
 await db.end();

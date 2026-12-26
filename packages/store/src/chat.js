@@ -2,7 +2,8 @@
 // see saveMessage for how that is kept true.
 
 function toMessage(row) {
-  return { type: 'chat', id: Number(row.id), name: row.name, text: row.text, at: row.created_at, status: row.status };
+  // demo is only present for the simulated fans (see ensureDemoFans), so a real message has the same shape as before.
+  return { type: 'chat', id: Number(row.id), name: row.name, text: row.text, at: row.created_at, status: row.status, ...(row.demo && { demo: true }) };
 }
 
 // Counts an attempt against a fan's limit for one kind of action, before any (paid) AI work.
@@ -50,7 +51,7 @@ export async function saveMessage(db, { matchId, user, text, status, reason = nu
       [matchId, user.id, text, status, reason],
     );
     await client.query('COMMIT');
-    return toMessage({ ...rows[0], name: user.name });
+    return toMessage({ ...rows[0], name: user.name, demo: user.demo });
   } catch (error) {
     await client.query('ROLLBACK').catch(() => {});
     throw error;
@@ -62,7 +63,7 @@ export async function saveMessage(db, { matchId, user, text, status, reason = nu
 // Every message after an id, blocked ones included, for the live hub to step over.
 export async function getMessagesAfter(db, matchId, afterId, limit = 200) {
   const { rows } = await db.query(
-    `SELECT c.*, u.name FROM chat_messages c JOIN users u ON u.id = c.user_id
+    `SELECT c.*, u.name, u.demo FROM chat_messages c JOIN users u ON u.id = c.user_id
      WHERE c.match_id = $1 AND c.id > $2 ORDER BY c.id LIMIT $3`,
     [matchId, afterId, limit],
   );
@@ -73,7 +74,7 @@ export async function getMessagesAfter(db, matchId, afterId, limit = 200) {
 export async function getRecentMessages(db, matchId, { since = 0, limit = 50 } = {}) {
   const { rows } = await db.query(
     `SELECT * FROM (
-       SELECT c.*, u.name FROM chat_messages c JOIN users u ON u.id = c.user_id
+       SELECT c.*, u.name, u.demo FROM chat_messages c JOIN users u ON u.id = c.user_id
        WHERE c.match_id = $1 AND c.id > $2 AND c.status = 'shown' ORDER BY c.id DESC LIMIT $3
      ) latest ORDER BY id`,
     [matchId, since, limit],
@@ -93,4 +94,19 @@ export async function deleteOldChat(db) {
   await db.query("DELETE FROM rate_slots WHERE created_at < now() - interval '1 hour'");
   const { rowCount } = await db.query("DELETE FROM chat_messages WHERE created_at < now() - interval '7 days'");
   return rowCount;
+}
+
+// The simulated fans who chat during the demo match. Made once; later calls find the same ones.
+// Their password hash is not a real hash, and the login route skips demo users, so nobody can
+// sign in as one. Returns [{ id, name, demo: true }].
+export async function ensureDemoFans(db, names) {
+  for (const [index, name] of names.entries()) {
+    await db.query(
+      `INSERT INTO users (email, name, password_hash, demo) VALUES ($1, $2, '!', true)
+       ON CONFLICT (email) DO NOTHING`,
+      [`demo-fan-${index + 1}@demo.krikbuzz.invalid`, name],
+    );
+  }
+  const { rows } = await db.query("SELECT id, name FROM users WHERE demo ORDER BY email");
+  return rows.map((row) => ({ id: row.id, name: row.name, demo: true }));
 }
