@@ -25,6 +25,9 @@ const WORDS = new Set([
 
 // Abusive stems: any word that starts with one of these.
 const STEMS = ['fuck', 'motherf', 'bulshit', 'bitch', 'madarch', 'bhench', 'behench', 'bhosd', 'chutiy'];
+// Any word longer than six letters that ends in one of these: madarchod, matherchod, bhenchod.
+// "chod" alone ("chod do", leave it) is fine.
+const ENDINGS = ['chod', 'chood'];
 
 // Abuse written with symbols in place of letters, read from the raw text: f**k, f*ck, sh*t.
 const MASKED = /\b(f[\W_]{1,3}c?k|f[\W_]?u[\W_]?c[\W_]?k|sh[\W_]{1,2}t|b[\W_]{1,3}ch|c[\W_]{1,2}nt|c\*{2}t)(\w*)/i;
@@ -64,6 +67,7 @@ export function hasAbuse(text) {
     const short = squeeze(word);
     if (WORDS.has(word) || WORDS.has(short)) return true;
     if (STEMS.some((stem) => short.startsWith(stem))) return true;
+    if (short.length > 6 && ENDINGS.some((ending) => short.endsWith(ending))) return true;
   }
   const spaced = ` ${words.join(' ')} `;
   return PHRASES.some((phrase) => spaced.includes(` ${phrase} `));
