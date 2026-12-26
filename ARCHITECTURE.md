@@ -29,7 +29,7 @@ Worker --1 save--> Postgres <--4 read after seq-- App A, App B --> Caddy --> Fan
 
 | Part | Job |
 |---|---|
-| `apps/worker` | Bowls the demo match, settles predictions, writes commentary and innings summaries, sends wicket alerts. Only one runs. |
+| `apps/worker` | Bowls the demo match, settles predictions, writes commentary and innings summaries, sends wicket alerts, and posts the simulated fans' chat lines. Only one runs. |
 | `apps/server` (app-a, app-b) | REST API, auth, chat moderation, Ask, and the WebSocket hub. Holds no state that matters. |
 | Postgres | Users, balls, predictions, chat, commentary, rate limits, AI usage. |
 | Redis | Only carries "new ball / new message" nudges. It's started with no saving to disk, because losing it loses nothing. |

@@ -35,7 +35,7 @@ export async function authRoutes(app, { db, config }) {
       return reply.code(429).send({ error: 'Too many wrong passwords. Try again in a few minutes.', retryAfterMs: wait });
     }
     const { rows } = await db.query(
-      'SELECT id, email, name, role, password_hash FROM users WHERE email = $1',
+      'SELECT id, email, name, role, password_hash FROM users WHERE email = $1 AND NOT demo',
       [email],
     );
     const passwordOk = await checkPassword(rows[0]?.password_hash ?? dummyHash, password);

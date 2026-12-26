@@ -13,7 +13,7 @@ It's written in plain JavaScript: React 19 and Vite on the front end; Fastify 5,
 1. Open the live link in an incognito window. The demo match is already live, so watch the balls arrive.
 2. Sign up as a fan, or use a test login below.
 3. Pick a runs bucket for the next over. Points arrive when that over ends, and the leaderboard updates.
-4. Send a chat message. Then try sending 6 messages in 10 seconds (the 6th gets 429), or something abusive (422).
+4. Chat has a few simulated fans (the chat says so above the messages). Send a message of your own: yours is real. Then try sending 6 messages in 10 seconds (the 6th gets 429), or something abusive (422).
 5. Ask "What's the required run rate?" and then "Who will win?". The first is answered from the data; the second is refused.
 6. Turn on airplane mode for 20 seconds, then turn it off. The feed catches up with every missed ball, in order, and a note says how many balls you missed.
 
@@ -190,6 +190,7 @@ All endpoint names are exactly as in the brief.
 
 ## Known limits
 
+- **Some chat fans are simulated.** The worker posts a line from a written list every 10–25 seconds, and reacts a moment after a four, six or wicket, so the chat isn't empty between real visitors. They are marked `demo` in the database, can't log in, don't count towards any limit or the leaderboard, and a note above the chat says so. They never name a player or a number. Set `DEMO_FANS=off` to turn them off.
 - **`/simulate` has no rate limit, on purpose.** It's admin-only, and graders' tests need to call it freely.
 - **The demo is a loop of 100 seeded matches.** This is so its commentary can be written once, ahead of time. The seed stays on the server, so nobody can see the balls in advance. The bank lives only in the server's database, never in this repo.
 - **Data kept:** balls, predictions and summaries for the current cycle and the 3 before it. Chat messages are kept for 7 days.

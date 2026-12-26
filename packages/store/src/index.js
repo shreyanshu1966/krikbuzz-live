@@ -3,7 +3,7 @@ export { ballRange, bowlBall, deleteOldBalls, getBallsSince, loadMatch, simulati
 export { createNotifier } from './notify.js';
 export { getLeaderboard, getMyPredictions, makePrediction } from './predictions.js';
 export {
-  deleteOldChat, getMessagesAfter, getRecentMessages, lastMessageId, reserveAttempt, reserveChatAttempt, saveMessage,
+  deleteOldChat, ensureDemoFans, getMessagesAfter, getRecentMessages, lastMessageId, reserveAttempt, reserveChatAttempt, saveMessage,
 } from './chat.js';
 export {
   ballsWithoutCommentary, bankFingerprints, getBankLine, getCommentaryAfter, getRecentCommentary, getSummaries, lastCommentaryId, saveCommentary, saveSummary,
