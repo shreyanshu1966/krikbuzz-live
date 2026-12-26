@@ -37,7 +37,7 @@ check('unknown API path is JSON 404', (await call('GET', '/api/nope')).status ==
 // Accounts and roles
 const tag = randomBytes(3).toString('hex');
 const password = randomBytes(12).toString('hex');
-const signup = await call('POST', '/api/auth/signup', { email: `smoke-${tag}@krikbuzz.test`, password, name: 'Smoke Fan', role: 'admin' });
+const signup = await call('POST', '/api/auth/signup', { email: `smoke-${tag}@krikbuzz.test`, password, name: 'Test Fan', role: 'admin' });
 check('sign-up gives a fan, even when asking for admin', signup.status === 201 && signup.json.user.role === 'fan', `role ${signup.json?.user?.role}`);
 const fan = signup.json.token;
 const login = await call('POST', '/api/auth/login', { email: `smoke-${tag}@krikbuzz.test`, password });
@@ -87,15 +87,17 @@ const board = await call('GET', '/api/matches/demo/leaderboard', null, fan);
 check('leaderboard shows the fan', board.status === 200 && board.json.me?.you === true);
 
 // Chat
-const c1 = await call('POST', '/api/matches/demo/chat', { text: `Smoke test ${tag}` }, fan);
+const c1 = await call('POST', '/api/matches/demo/chat', { text: `Enjoying the match (test ${tag})` }, fan);
 check('chat message is accepted', c1.status === 201);
 const c2 = await call('POST', '/api/matches/demo/chat', { text: 'you idiot' }, fan);
 check('abusive message is 422', c2.status === 422, c2.json?.error);
-const flood = await Promise.all([1, 2, 3, 4, 5].map((i) => call('POST', '/api/matches/demo/chat', { text: `flood ${i}` }, fan)));
+// The flood is made of messages moderation blocks: they still count towards the limit, but they
+// never show, so running this against the live link leaves one friendly line in the chat.
+const flood = await Promise.all([1, 2, 3, 4, 5].map((i) => call('POST', '/api/matches/demo/chat', { text: `you idiot ${i}` }, fan)));
 const codes = flood.map((r) => r.status);
 check('rate limit: 6th and later messages in 10s are 429 with Retry-After', codes.filter((c) => c === 429).length === 2 && flood.find((r) => r.status === 429)?.headers.get('retry-after'), codes.join(','));
 const recent = await call('GET', '/api/matches/demo/chat');
-check('chat history shows the message but not the blocked one', recent.json.messages.some((m) => m.text === `Smoke test ${tag}`) && !recent.json.messages.some((m) => m.text === 'you idiot'));
+check('chat history shows the message but not the blocked one', recent.json.messages.some((m) => m.text === `Enjoying the match (test ${tag})`) && !recent.json.messages.some((m) => m.text === 'you idiot'));
 
 // WebSocket: a fan who reconnects with "since" gets the missed balls in order, then live ones.
 {
