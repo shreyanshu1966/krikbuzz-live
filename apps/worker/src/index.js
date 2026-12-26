@@ -1,7 +1,9 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { createAi } from '@krikbuzz/ai';
 import { bowlBall, createNotifier, createPool, deleteOldBalls, deleteOldChat, takeAiCall } from '@krikbuzz/store';
+import webpush from 'web-push';
 import { createCommentator } from './commentator.js';
+import { createPusher } from './pusher.js';
 import { createSummarizer } from './summarizer.js';
 
 // Keeps the demo match going for ever. Run only one worker, or balls will come too fast.
@@ -24,6 +26,10 @@ const summarizer = createSummarizer({ db, ai, notifier, matchId: MATCH_ID });
 const summaryTimer = setInterval(() => {
   summarizer.tick().catch((error) => console.error('Summary check failed:', error.message));
 }, 2000);
+// Wicket alerts need the VAPID key pair (see .env.example). Without it they are off.
+const vapid = process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY;
+if (vapid) webpush.setVapidDetails(process.env.VAPID_SUBJECT || 'mailto:admin@krikbuzz.test', process.env.VAPID_PUBLIC_KEY, process.env.VAPID_PRIVATE_KEY);
+const pusher = vapid && createPusher({ db, send: (subscription, payload, options) => webpush.sendNotification(subscription, payload, options), matchId: MATCH_ID });
 let running = true;
 for (const signal of ['SIGTERM', 'SIGINT']) {
   process.once(signal, () => {
@@ -31,7 +37,7 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
   });
 }
 
-console.log(`Worker started, commentary by ${ai ? ai.fastModel : 'plain lines only (no ANTHROPIC_API_KEY)'}`);
+console.log(`Worker started, commentary by ${ai ? ai.fastModel : 'plain lines only (no ANTHROPIC_API_KEY)'}, wicket alerts ${pusher ? 'on' : 'off (no VAPID keys)'}`);
 let nextBallAt = Date.now();
 let nextCleanAt = Date.now();
 
@@ -40,6 +46,7 @@ while (running) {
     const result = await bowlBall(db, MATCH_ID);
     if (result) {
       await notifier.publish(MATCH_ID, result.ball.seq);
+      pusher?.ball(result.ball, result.score); // not awaited: alerts never slow the feed
     }
     if (Date.now() >= nextCleanAt) {
       nextCleanAt = Date.now() + CLEAN_EVERY_MS;
@@ -54,6 +61,6 @@ while (running) {
 }
 clearInterval(commentatorTimer);
 clearInterval(summaryTimer);
-while (commentator.busy() || summarizer.busy()) await sleep(100); // let lines being written finish
+while (commentator.busy() || summarizer.busy() || pusher?.busy()) await sleep(100); // let lines being written finish
 await notifier.close();
 await db.end();

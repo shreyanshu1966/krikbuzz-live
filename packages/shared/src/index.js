@@ -39,3 +39,17 @@ export const chatSinceSchema = z.coerce.number().int().min(0).max(Number.MAX_SAF
 export const askSchema = z.object({
   question: z.string().transform((text) => text.replace(/[\u0000-\u001f\u007f]/g, ' ').trim()).pipe(z.string().min(1, 'Type a question').max(200)),
 });
+
+// Push services run by the browser makers. The server only ever sends to these, so a fan can't
+// make it post to any other address (such as one inside our own network).
+const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /^updates\.push\.services\.mozilla\.com$/, /^web\.push\.apple\.com$/, /\.push\.apple\.com$/, /\.notify\.windows\.com$/];
+export const isPushHost = (host) => PUSH_HOSTS.some((pattern) => pattern.test(host));
+const hostOf = (url) => URL.canParse(url) ? new URL(url).hostname : '';
+
+// What the browser's pushManager.subscribe() gives, as JSON.
+const base64url = z.string().regex(/^[A-Za-z0-9_-]+={0,2}$/).max(200);
+export const pushSubscriptionSchema = z.object({
+  endpoint: z.url({ protocol: /^https$/ }).max(1000).refine((url) => isPushHost(hostOf(url)), 'not a known push service'),
+  keys: z.object({ p256dh: base64url, auth: base64url }),
+});
+export const pushEndpointSchema = z.object({ endpoint: z.string().max(1000) });

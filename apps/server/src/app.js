@@ -7,6 +7,7 @@ import { authRoutes } from './routes/auth.js';
 import { chatRoutes } from './routes/chat.js';
 import { matchRoutes } from './routes/matches.js';
 import { playRoutes } from './routes/play.js';
+import { pushRoutes } from './routes/push.js';
 
 // Builds the server without starting it, so tests can call it directly.
 // The notifier carries "something new" nudges between servers (Redis); tests can leave it out.
@@ -46,5 +47,6 @@ export function buildApp({
   app.register(playRoutes, { db, config });
   app.register(chatRoutes, { db, config, hub, notifier, moderate });
   app.register(aiRoutes, { db, config, ai });
+  app.register(pushRoutes, { db, config });
   return app;
 }
