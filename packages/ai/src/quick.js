@@ -9,6 +9,12 @@ import { howOut, lastName } from '@krikbuzz/engine';
 
 const FUTURE = /\b(will|would|predict|prediction|going to|gonna|should|could|why|if|chance|odds|expect)\b/i;
 
+// Questions the match data can never answer. The route refuses these in code, before anything
+// else, so "how old is the top scorer?" is never answered with the top scorer's runs.
+const OUTSIDE_THE_DATA = /\b(how old|age|born|birthday|birthplace|career|lifetime|ipl|test matches?|odis?|world cup|last (match|game|season|year)|previous (match|game|season)|earlier (match|game)|yesterday|last time|toss|venue|stadium|ground|pitch|weather|rain|umpires?|referee|captain'?s? (age|salary)|salary|price|ranking)\b/i;
+
+export const outsideTheData = (question) => OUTSIDE_THE_DATA.test(question);
+
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 const sixes = (count) => `${count} ${count === 1 ? 'six' : 'sixes'}`;
 const scoreText = (innings) => `${innings.battingTeam} are ${innings.runs}/${innings.wickets} after ${innings.overs} overs`;

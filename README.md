@@ -4,7 +4,7 @@ Krikbuzz Live is a live cricket match centre. It has ball-by-ball scores over We
 
 It's written in plain JavaScript: React 19 and Vite on the front end; Fastify 5, Postgres 17, Redis 7 and Caddy on the back end. Everything runs in Docker Compose, with two app instances behind Caddy.
 
-- **Live link:** `https://<your-domain>` *(fill in before submitting)*
+- **Live link:** https://krikbuzz.shreyanshumaske.in
 - **Demo match id:** `demo`. A ball is bowled every 2.8 seconds, and the match loops for ever.
 - **Design and trade-offs:** [ARCHITECTURE.md](ARCHITECTURE.md)
 
@@ -21,10 +21,10 @@ It's written in plain JavaScript: React 19 and Vite on the front end; Fastify 5,
 
 | Role | Email | Password |
 |---|---|---|
-| Admin (can call `/simulate`) | *(fill in)* | *(fill in)* |
-| Fan | *(fill in)* | *(fill in)* |
+| Admin (can call `/simulate`) | `grader-admin@krikbuzz.demo` | `KrikGrader-2026` |
+| Fan | `fan@krikbuzz.demo` | `KrikFan-2026` |
 
-Any new sign-up is a fan. The admin account is created by the migration step from `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `.env`, and its password is stored only as an argon2id hash.
+Any new sign-up is a fan. These two accounts exist only for grading. The owner admin account is created by the migration step from `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `.env`, and passwords are stored only as argon2id hashes.
 
 ## Feature status
 
@@ -102,21 +102,22 @@ The tests use the Postgres password `krikbuzz`. If yours differs, set `TEST_DATA
 **Contract test.** This runs 33 checks of the brief's API against a running copy: health, auth and roles, balls and WebSocket replay, predictions, chat limits and moderation, Ask, and alerts. With `.env` loaded it also checks the admin route.
 
 ```sh
-node apps/server/scripts/contract.js --url https://<your-domain>
-node --env-file=.env apps/server/scripts/contract.js --url https://<your-domain>
+node apps/server/scripts/contract.js --url https://krikbuzz.shreyanshumaske.in
+node --env-file=.env apps/server/scripts/contract.js --url https://krikbuzz.shreyanshumaske.in
 ```
 
 **Load test.** This is the graders' check: every fan gets every ball, in order, within a second, and reconnecting fans miss nothing.
 
 ```sh
-node apps/server/scripts/loadtest.js --url https://<your-domain> --fans 50 --seconds 60
+node apps/server/scripts/loadtest.js --url https://krikbuzz.shreyanshumaske.in --fans 50 --seconds 60
 ```
 
-Results so far, all on local runs:
+Results so far:
 
 | Run | Worst live delay | Other results |
 |---|---|---|
 | 50 fans, two servers (24 Dec) | 33 ms | 10 reconnects got every ball once and in order |
+| Live link, 50 fans for 60 s (27 Dec) | 18 ms spread between fans | 1,180 deliveries, none over 1 s, 10 reconnects (6 s offline) each got their 2 missed balls back in under 240 ms, every fan had every ball once and in order |
 | Same, through Caddy in Docker | 28 ms | With app-a stopped, 60 of 60 requests and live balls still worked |
 
 ## AI

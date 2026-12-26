@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { applyBall, createMatch, nextBall } from '@krikbuzz/engine';
-import { buildFacts, numbersIn, quickAnswer, unknownNumbers } from '../src/index.js';
+import { buildFacts, numbersIn, outsideTheData, quickAnswer, unknownNumbers } from '../src/index.js';
 
 function factsAfter(count, seed = 1) {
   let state = seed;
@@ -54,4 +54,13 @@ test('the future, "why", and open questions are left to the AI', () => {
 
 test('in the first innings there is no target yet', () => {
   assert.match(quickAnswer(factsAfter(20), 'what is the target?'), /no target yet/);
+});
+
+test('questions the data can never answer are caught before any answer is built', () => {
+  for (const question of ['How old is the top scorer?', 'What\'s the career average of the top scorer?', 'What was the score in the last match?', 'Who won the toss?', 'Where is the pitch report?']) {
+    assert.equal(outsideTheData(question), true, question);
+  }
+  for (const question of ['What is the score?', 'What is the batting average rate?', 'Who is the top scorer?', 'How many wickets in the last over?']) {
+    assert.equal(outsideTheData(question), false, question);
+  }
 });

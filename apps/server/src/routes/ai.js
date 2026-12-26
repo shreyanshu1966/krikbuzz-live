@@ -1,4 +1,4 @@
-import { AiUnavailable, buildFacts, QUICK_HELP, quickAnswer } from '@krikbuzz/ai';
+import { AiUnavailable, buildFacts, outsideTheData, QUICK_HELP, quickAnswer, REFUSAL } from '@krikbuzz/ai';
 import { askSchema } from '@krikbuzz/shared';
 import { getRecentCommentary, getSummaries, loadMatch, reserveSlot } from '@krikbuzz/store';
 import { optionalUser } from '../auth.js';
@@ -47,6 +47,7 @@ export async function aiRoutes(app, { db, config, ai }) {
     }
 
     const facts = buildFacts(match.score, match.balls);
+    if (outsideTheData(question)) return { answer: REFUSAL, grounded: false, source: 'data', lastSeq: match.lastSeq };
     const quick = quickAnswer(facts, question);
     if (quick) return { answer: quick, grounded: true, source: 'data', lastSeq: match.lastSeq };
     if (!ai) return { answer: QUICK_HELP, grounded: false, source: 'data', lastSeq: match.lastSeq };
