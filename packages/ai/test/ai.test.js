@@ -99,7 +99,7 @@ test('commentary uses the fast model, with thinking off, no fallbacks and short 
   assert.equal(ai.fastModel, 'claude-haiku-5-5');
   const { score, balls } = playBalls(60);
   const facts = buildFacts(score, balls);
-  await ai.commentary(facts, balls.at(-1));
+  await ai.commentary(facts, { ...balls.at(-1), runsBat: 1, extraType: null, wicketType: null, playerOut: null });
   const { body, options } = client.requests[0];
   assert.equal(body.model, 'claude-haiku-5-5');
   assert.equal(body.fallbacks, undefined); // Haiku refuses this option
@@ -136,9 +136,18 @@ test('commentary with a made-up number is rejected', async () => {
   const { score, balls } = playBalls(10);
   const facts = buildFacts(score, balls);
   const good = createAi({ client: fakeClient(() => `${score.innings[0].runs} on the board now.`) });
-  assert.match(await good.commentary(facts, balls.at(-1)), /on the board/);
+  const quiet = { ...balls.at(-1), runsBat: 1, extraType: null, wicketType: null, playerOut: null }; // a ball the line fits
+  assert.match(await good.commentary(facts, quiet), /on the board/);
   const bad = createAi({ client: fakeClient(() => 'That is his 9999th boundary this season.') });
   await assert.rejects(bad.commentary(facts, balls.at(-1)), /not in the facts/);
+});
+
+test('commentary that gets the ball wrong is rejected', async () => {
+  const { score, balls } = playBalls(10);
+  const facts = buildFacts(score, balls);
+  const dot = { ...balls.at(-1), runsBat: 0, extraType: null, wicketType: null, playerOut: null };
+  const ai = createAi({ client: fakeClient(() => 'SIX! Into the stands it goes.') });
+  await assert.rejects(ai.commentary(facts, dot), /does not match the ball: it mentions a six/);
 });
 
 test('a refused or cut-off reply is thrown away', async () => {
