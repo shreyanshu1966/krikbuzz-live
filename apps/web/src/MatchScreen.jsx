@@ -3,12 +3,14 @@ import { Ask } from './Ask.jsx';
 import { Chat } from './Chat.jsx';
 import { Feed } from './Feed.jsx';
 import { Leaderboard } from './Leaderboard.jsx';
+import { OfflineBanner } from './OfflineBanner.jsx';
 import { MiniScore } from './MiniScore.jsx';
 import { Predict } from './Predict.jsx';
 import { OverChart, Scoreboard } from './Scoreboard.jsx';
 import { Scorecard } from './Scorecard.jsx';
 import { Summaries, useSummaries } from './Summaries.jsx';
 import { useMatch } from './useMatch.js';
+import { useOnline } from './useOnline.js';
 import { usePlay } from './usePlay.js';
 
 // Phones and tablets: one panel at a time, picked from the tab bar (at the bottom on phones).
@@ -24,7 +26,8 @@ const PANELS = [
 
 export function MatchScreen({ matchId, session, onLogin, home = 0 }) {
   const token = session?.token ?? null;
-  const { match, error, live, chat, chatError, lines, addOwnMessage } = useMatch(matchId);
+  const { match, error, live, chat, chatError, lines, savedAt, addOwnMessage } = useMatch(matchId);
+  const online = useOnline();
   const play = usePlay(matchId, match?.score, token);
   const summaries = useSummaries(matchId, match?.score);
   const [tab, setTab] = useState('feed');
@@ -49,8 +52,8 @@ export function MatchScreen({ matchId, session, onLogin, home = 0 }) {
       <div className="notice" role={error ? 'alert' : 'status'}>
         {error ? (
           <>
-            <p><strong>{error}</strong></p>
-            <p>Trying again…</p>
+            <p><strong>{online ? error : 'You’re offline.'}</strong></p>
+            <p>{online ? 'Trying again…' : 'The match will load when you’re back online.'}</p>
           </>
         ) : (
           <p className="loading">Loading the match…</p>
@@ -72,8 +75,9 @@ export function MatchScreen({ matchId, session, onLogin, home = 0 }) {
 
   return (
     <>
+      <OfflineBanner online={online} live={live} savedAt={savedAt} />
       <MiniScore score={match.score} isLive={isLive} show={!scoreVisible} />
-      <Scoreboard match={match} isLive={isLive} moment={moment} scoreRef={scoreRef} />
+      <Scoreboard match={match} isLive={isLive} online={online} moment={moment} scoreRef={scoreRef} />
       <nav className="tabs" aria-label="Match sections">
         {PANELS.map((panel) => (
           <button key={panel.id} aria-current={tab === panel.id ? 'page' : undefined} onClick={() => openTab(panel.id)}>

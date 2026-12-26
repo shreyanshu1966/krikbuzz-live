@@ -1,11 +1,13 @@
 import { applyBall } from '@krikbuzz/engine';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
+import { loadSnapshot, saveSnapshot } from './snapshot.js';
 
 const FEED_SIZE = 60;
 const MAX_REPLAY = 200; // missed more than this? Reloading the match is quicker than replaying
 const CHAT_SIZE = 100;
 const LINES_SIZE = 150;
+const SAVE_EVERY_MS = 5000; // how often the match is saved for offline use
 
 // Commentary lines by ball seq. A ball shows its plain line until its line arrives.
 function addLines(lines, incoming) {
@@ -55,12 +57,15 @@ function backoff(attempt) {
 // Chat rides on the same socket. After each (re)connect, messages sent while we were away are
 // fetched over HTTP; addChat drops the ones that also came over the socket.
 // Commentary lines work the same way, keyed by ball seq.
+// If the first load fails, the last match saved in this browser is shown instead (savedAt
+// says how old it is) until the server can be reached again.
 export function useMatch(matchId) {
   const [match, setMatch] = useState(null); // null until the first load works
   const [error, setError] = useState('');
   const [live, setLive] = useState(false);
   const [chat, setChat] = useState(null); // null until loaded
   const [chatError, setChatError] = useState('');
+  const [savedAt, setSavedAt] = useState(null); // set while showing a saved copy
   const chatRef = useRef([]); // the same list, for code outside React's render
   const [lines, setLines] = useState(() => new Map());
 
@@ -101,10 +106,16 @@ export function useMatch(matchId) {
       }
     }
 
-    function show(next) {
+    let lastSave = 0;
+    let showingSaved = false;
+    function show(next, { saved = false } = {}) {
       if (next === current) return;
       current = next;
       setMatch(next);
+      if (!saved && Date.now() - lastSave > SAVE_EVERY_MS) {
+        lastSave = Date.now();
+        saveSnapshot(matchId, next);
+      }
     }
 
     function retry(step) {
@@ -119,7 +130,10 @@ export function useMatch(matchId) {
         const loaded = await api(`/matches/${matchId}`);
         if (stopped) return;
         current = null; // a fresh copy replaces what we had
+        lastSave = 0;
+        showingSaved = false;
         show(loaded);
+        setSavedAt(null);
         setError('');
         if (socket) {
           // Two loads overlapped. Keep one connection.
@@ -131,6 +145,13 @@ export function useMatch(matchId) {
       } catch (err) {
         if (stopped) return;
         setError(err.message);
+        // Nothing on screen yet: show the copy saved last time, if there is one.
+        const snapshot = current ? null : loadSnapshot(matchId);
+        if (snapshot) {
+          showingSaved = true;
+          show(snapshot.match, { saved: true });
+          setSavedAt(snapshot.savedAt);
+        }
         retry(load);
       }
     }
@@ -188,13 +209,15 @@ export function useMatch(matchId) {
     }
 
     // The phone is back online: try now instead of waiting out the backoff.
+    // While a saved copy is shown, the match itself still has to be loaded first.
     function onOnline() {
       if (socket) return;
       attempt = 0;
       clearTimeout(timer);
-      if (current) connect();
+      if (loadedFromServer()) connect();
       else load();
     }
+    const loadedFromServer = () => current !== null && !showingSaved;
 
     load();
     window.addEventListener('online', onOnline);
@@ -207,5 +230,5 @@ export function useMatch(matchId) {
   }, [matchId, showChat]);
 
   // Lets the screen show a fan's own message at once, before it comes back over the socket.
-  return { match, error, live, chat, chatError, lines, addOwnMessage: (message) => showChat([message]) };
+  return { match, error, live, chat, chatError, lines, savedAt, addOwnMessage: (message) => showChat([message]) };
 }
