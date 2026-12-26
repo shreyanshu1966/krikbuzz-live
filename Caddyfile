@@ -1,0 +1,38 @@
+# SITE_ADDRESS is a domain in production, which makes Caddy fetch an HTTPS certificate.
+{$SITE_ADDRESS::80} {
+	encode
+
+	# Browser safety rules for every reply. The page loads only its own files and talks only to
+	# this site (the API and the WebSocket); nobody can show it inside a frame on another site.
+	# style-src allows inline styles because React sets a few style attributes (the toggles' pill).
+	header {
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' wss://{host} ws://{host}; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), geolocation=(), microphone=(self)"
+		-Server
+	}
+
+	@backend path /api/* /ws
+	handle @backend {
+		reverse_proxy app-a:3000 app-b:3000 {
+			lb_policy round_robin
+			# If one instance is restarting, try the other for up to 3 seconds.
+			lb_try_duration 3s
+			fail_duration 5s
+			# Give up quickly on a dead instance, so there is time to try the other.
+			transport http {
+				dial_timeout 500ms
+			}
+		}
+	}
+
+	handle {
+		# The service worker and the page must be checked for updates on every visit.
+		@fresh path /sw.js /index.html / /manifest.webmanifest
+		header @fresh Cache-Control "no-cache"
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

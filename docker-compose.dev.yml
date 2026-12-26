@@ -1,0 +1,6 @@
+# Extra settings for your own computer: open the database and Redis to local tools.
+services:
+  postgres:
+    ports: ["127.0.0.1:55432:5432"]
+  redis:
+    ports: ["127.0.0.1:56379:6379"]
