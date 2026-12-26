@@ -10,3 +10,4 @@ export {
   scoreAfterBall, takeAiCall,
 } from './commentary.js';
 export { deletePushSubscription, forgetPushEndpoint, getPushSubscriptions, hasPushSubscription, savePushSubscription } from './push.js';
+export { clearLoginFailures, LOGIN_LIMIT, loginWait, recordLoginFailure } from './logins.js';

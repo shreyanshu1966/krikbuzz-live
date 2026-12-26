@@ -77,6 +77,26 @@ test('a wrong password and an unknown email get the same reply', async () => {
   assert.equal(wrong.body, unknown.body);
 });
 
+test('10 wrong passwords lock that email for a while; others are not affected', async () => {
+  await signup('guessed@example.com');
+  for (let i = 0; i < 10; i += 1) {
+    assert.equal((await post('/api/auth/login', { email: 'guessed@example.com', password: `guess${i}` })).statusCode, 401);
+  }
+  // Now even the right password waits, so guessing can't go on.
+  const locked = await post('/api/auth/login', { email: 'guessed@example.com', password: 'secret123' });
+  assert.equal(locked.statusCode, 429);
+  assert.ok(Number(locked.headers['retry-after']) > 0);
+  // Unknown emails count the same way, so the reply shows nothing about who has an account.
+  for (let i = 0; i < 10; i += 1) await post('/api/auth/login', { email: 'ghost@example.com', password: 'x' });
+  assert.equal((await post('/api/auth/login', { email: 'ghost@example.com', password: 'x' })).statusCode, 429);
+  // Another fan logs in as normal, and a right password clears old mistakes.
+  await signup('fine@example.com');
+  for (let i = 0; i < 3; i += 1) await post('/api/auth/login', { email: 'fine@example.com', password: 'nope' });
+  assert.equal((await post('/api/auth/login', { email: 'fine@example.com', password: 'secret123' })).statusCode, 200);
+  const { rows } = await db.query("SELECT count(*)::int AS n FROM login_failures WHERE email = 'fine@example.com'");
+  assert.equal(rows[0].n, 0);
+});
+
 test('bad input gets 400', async () => {
   assert.equal((await signup('not-an-email')).statusCode, 400);
   assert.equal((await signup('short@example.com', { password: '123' })).statusCode, 400);

@@ -89,6 +89,7 @@ export async function lastMessageId(db, matchId) {
 // Old attempts are only needed for a minute at most; chat is kept for a week.
 export async function deleteOldChat(db) {
   await db.query("DELETE FROM chat_attempts WHERE created_at < now() - interval '5 minutes'");
+  await db.query("DELETE FROM login_failures WHERE created_at < now() - interval '1 hour'");
   const { rowCount } = await db.query("DELETE FROM chat_messages WHERE created_at < now() - interval '7 days'");
   return rowCount;
 }
