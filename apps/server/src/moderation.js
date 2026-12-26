@@ -1,4 +1,5 @@
 import { AiUnavailable } from '@krikbuzz/ai';
+import { hasAbuse } from './words.js';
 
 // Decides whether a chat message may be shown. Returns { ok: true } or { ok: false, reason }.
 //
@@ -14,7 +15,7 @@ const RULES = [
   // Ten or more digits with four in a row is a phone number; "4 4 6 1 0 4 6 6 2 1" is a run of balls.
   { check: (text) => (text.match(/\d/g)?.length ?? 0) >= 10 && /\d{4}/.test(text), reason: 'Please don’t share phone numbers in chat' },
   { check: matches(/(.)\1{14,}/), reason: 'That looks like spam' },
-  { check: matches(/\b(idiot|moron|scum|bastard|f+u+c+k+\w*|sh+i+t+\w*|b+i+t+c+h+\w*)\b/i), reason: 'Please keep it friendly' },
+  { check: hasAbuse, reason: 'Please keep it friendly' }, // the word lists in words.js
   // Long and all capitals.
   { check: (text) => text.replace(/[^A-Za-z]/g, '').length >= 15 && text === text.toUpperCase(), reason: 'Please don’t shout' },
 ];
