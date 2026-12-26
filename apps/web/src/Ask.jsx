@@ -30,8 +30,8 @@ export function Ask({ matchId, token }) {
     setBusy(true);
     setError('');
     try {
-      const { answer, grounded } = await api(`/matches/${matchId}/ask`, { method: 'POST', token, body: { question: text } });
-      setAnswers((list) => [{ id: Date.now(), question: text, answer, grounded }, ...list].slice(0, 5));
+      const { answer, grounded, source } = await api(`/matches/${matchId}/ask`, { method: 'POST', token, body: { question: text } });
+      setAnswers((list) => [{ id: Date.now(), question: text, answer, grounded, source }, ...list].slice(0, 5));
       setQuestion('');
       if (spoken) speak(answer);
     } catch (err) {
@@ -95,7 +95,14 @@ export function Ask({ matchId, token }) {
         {answers.map((item) => (
           <li key={item.id} className={item.grounded ? undefined : 'refused'}>
             <p className="answer-q">{item.question}</p>
-            <p className="answer-a">{item.answer}</p>
+            <p className="answer-a">
+              {item.answer}
+              {item.grounded && (
+                item.source === 'ai'
+                  ? <span className="ai-tag" title="Written by AI from this match’s data">AI</span>
+                  : <span className="ai-tag data-tag" title="Worked out exactly from the scorecard">From the data</span>
+              )}
+            </p>
           </li>
         ))}
       </ol>
