@@ -1,11 +1,18 @@
 import { AiUnavailable, buildFacts } from '@krikbuzz/ai';
 import { askSchema } from '@krikbuzz/shared';
-import { getRecentCommentary, getSummaries, loadMatch, reserveAttempt } from '@krikbuzz/store';
-import { requireUser } from '../auth.js';
+import { getRecentCommentary, getSummaries, loadMatch, reserveSlot } from '@krikbuzz/store';
+import { optionalUser } from '../auth.js';
+
+// How often "Ask the match" may be used. Anyone can ask; logged-in fans are counted by account,
+// everyone else by IP address (several people can share one, so it allows a little more).
+export const ASK_LIMITS = {
+  fan: { limit: 3, windowSeconds: 30, text: 'You can ask 3 questions every 30 seconds' },
+  guest: { limit: 6, windowSeconds: 60, text: 'You can ask 6 questions a minute from here' },
+};
 
 // Commentary lines and "Ask the match".
 export async function aiRoutes(app, { db, config, ai }) {
-  const user = requireUser(db, config.jwtSecret);
+  const user = optionalUser(db, config.jwtSecret);
 
   // The lines for the latest balls. Live ones arrive over the WebSocket.
   app.get('/api/matches/:id/commentary', async (request, reply) => {
@@ -30,11 +37,12 @@ export async function aiRoutes(app, { db, config, ai }) {
     if (!match) return reply.code(404).send({ error: 'Match not found' });
     if (!ai) return reply.code(503).send({ error: 'Ask the match is switched off on this server' });
 
-    // Counted before the (paid) AI call: 3 questions every 30 seconds per fan.
-    const slot = await reserveAttempt(db, request.user.id, { kind: 'ask', limit: 3, windowSeconds: 30 });
+    const rule = request.user ? ASK_LIMITS.fan : ASK_LIMITS.guest;
+    const key = request.user ? `user:${request.user.id}` : `ip:${request.ip}`;
+    const slot = await reserveSlot(db, key, { kind: 'ask', ...rule });
     if (!slot.ok) {
       reply.header('Retry-After', Math.max(1, Math.ceil(slot.retryAfterMs / 1000)));
-      return reply.code(429).send({ error: 'You can ask 3 questions every 30 seconds', retryAfterMs: slot.retryAfterMs });
+      return reply.code(429).send({ error: rule.text, retryAfterMs: slot.retryAfterMs });
     }
 
     try {
