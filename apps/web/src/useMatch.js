@@ -1,4 +1,4 @@
-import { applyBall } from '@krikbuzz/engine';
+import { applyBall, runsFromBall } from '@krikbuzz/engine';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import { loadSnapshot, saveSnapshot } from './snapshot.js';
@@ -30,6 +30,18 @@ function addBall(match, ball) {
   };
 }
 
+// Adds one replayed ball to the "while you were away" totals.
+export function countMissed(totals, ball) {
+  return {
+    balls: totals.balls + 1,
+    runs: totals.runs + runsFromBall(ball),
+    wickets: totals.wickets + (ball.wicketType ? 1 : 0),
+    fours: totals.fours + (ball.runsBat === 4 ? 1 : 0),
+    sixes: totals.sixes + (ball.runsBat === 6 ? 1 : 0),
+  };
+}
+const NOTHING_MISSED = { balls: 0, runs: 0, wickets: 0, fours: 0, sixes: 0 };
+
 // Adds chat messages, dropping any we already have, oldest first.
 function addChat(list, incoming) {
   const known = new Set(list.map((message) => message.id));
@@ -59,6 +71,7 @@ function backoff(attempt) {
 // Commentary lines work the same way, keyed by ball seq.
 // If the first load fails, the last match saved in this browser is shown instead (savedAt
 // says how old it is) until the server can be reached again.
+// missed: after a reconnect, what the replayed balls added up to ("while you were away").
 export function useMatch(matchId) {
   const [match, setMatch] = useState(null); // null until the first load works
   const [error, setError] = useState('');
@@ -68,6 +81,7 @@ export function useMatch(matchId) {
   const [savedAt, setSavedAt] = useState(null); // set while showing a saved copy
   const chatRef = useRef([]); // the same list, for code outside React's render
   const [lines, setLines] = useState(() => new Map());
+  const [missed, setMissed] = useState(null);
 
   const showChat = useCallback((incoming) => {
     chatRef.current = addChat(chatRef.current, incoming);
@@ -81,6 +95,8 @@ export function useMatch(matchId) {
     let timer = null;
     let attempt = 0;
     let reloadNext = false; // reload the whole match instead of replaying
+    let connectedBefore = false; // a hello after this is a reconnect
+    let catchUp = null; // { to, totals } while a reconnect replays missed balls
     chatRef.current = [];
     setLines(new Map());
 
@@ -171,11 +187,14 @@ export function useMatch(matchId) {
           loadLines();
           // The server is far ahead (we were away a long time), some missed balls are older than
           // what it keeps (truncated), or it is behind us (the match was reset): reload the match.
-          const missed = message.lastSeq - current.lastSeq;
-          if (message.truncated || missed > MAX_REPLAY || missed < 0) {
+          const behind = message.lastSeq - current.lastSeq;
+          if (message.truncated || behind > MAX_REPLAY || behind < 0) {
             reloadNext = true;
             thisSocket.close();
+          } else if (connectedBefore && behind > 0) {
+            catchUp = { to: message.lastSeq, totals: NOTHING_MISSED };
           }
+          connectedBefore = true;
         } else if (message.type === 'chat') {
           showChat([message]);
         } else if (message.type === 'commentary') {
@@ -187,13 +206,22 @@ export function useMatch(matchId) {
             thisSocket.close();
             return;
           }
+          const isNew = message.seq > current.lastSeq;
           show(addBall(current, message));
+          if (catchUp && isNew && message.seq <= catchUp.to) {
+            catchUp.totals = countMissed(catchUp.totals, message);
+            if (message.seq === catchUp.to) {
+              setMissed({ ...catchUp.totals, at: Date.now() });
+              catchUp = null;
+            }
+          }
         }
       };
 
       thisSocket.onclose = (event) => {
         if (stopped || thisSocket !== socket) return;
         socket = null;
+        catchUp = null; // dropped mid-replay: the next hello starts a new count
         setLive(false);
         if (event.code === 4004) {
           setError('Match not found');
@@ -230,5 +258,5 @@ export function useMatch(matchId) {
   }, [matchId, showChat]);
 
   // Lets the screen show a fan's own message at once, before it comes back over the socket.
-  return { match, error, live, chat, chatError, lines, savedAt, addOwnMessage: (message) => showChat([message]) };
+  return { match, error, live, chat, chatError, lines, savedAt, missed, addOwnMessage: (message) => showChat([message]) };
 }

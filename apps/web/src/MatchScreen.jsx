@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Ask } from './Ask.jsx';
+import { CatchUp } from './CatchUp.jsx';
 import { Chat } from './Chat.jsx';
 import { Feed } from './Feed.jsx';
 import { Leaderboard } from './Leaderboard.jsx';
@@ -26,7 +27,7 @@ const PANELS = [
 
 export function MatchScreen({ matchId, session, onLogin, home = 0 }) {
   const token = session?.token ?? null;
-  const { match, error, live, chat, chatError, lines, savedAt, addOwnMessage } = useMatch(matchId);
+  const { match, error, live, chat, chatError, lines, savedAt, missed, addOwnMessage } = useMatch(matchId);
   const online = useOnline();
   const play = usePlay(matchId, match?.score, token);
   const summaries = useSummaries(matchId, match?.score);
@@ -76,6 +77,7 @@ export function MatchScreen({ matchId, session, onLogin, home = 0 }) {
   return (
     <>
       <OfflineBanner online={online} live={live} savedAt={savedAt} />
+      <CatchUp missed={missed} />
       <MiniScore score={match.score} isLive={isLive} show={!scoreVisible} />
       <Scoreboard match={match} isLive={isLive} online={online} moment={moment} scoreRef={scoreRef} />
       <nav className="tabs" aria-label="Match sections">
