@@ -16,7 +16,7 @@ const db = createPool(process.env.DATABASE_URL);
 const sim = simulationFromEnv();
 // Tells the API servers a ball is saved, so they send it at once instead of at their next poll.
 const notifier = createNotifier(process.env.REDIS_URL);
-// Without ANTHROPIC_API_KEY, ai is null and every ball gets the plain line.
+// Without an AI key, ai is null: balls get their bank line, or the plain line.
 // Live lines are only for balls with no line in the bank. The cap is a safety net: one ball
 // every 2.8 seconds is about 30,900 balls a day.
 const commentaryPerDay = Number(process.env.AI_COMMENTARY_PER_DAY ?? 40000);
@@ -41,7 +41,7 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
   });
 }
 
-console.log(`Worker started: ${sim ? `seeded library of ${sim.library} matches` : 'random balls (no SIM_SEED)'}, live commentary by ${ai ? ai.fastModel : 'nobody (no ANTHROPIC_API_KEY)'}, wicket alerts ${pusher ? 'on' : 'off (no VAPID keys)'}`);
+console.log(`Worker started: ${sim ? `seeded library of ${sim.library} matches` : 'random balls (no SIM_SEED)'}, live commentary by ${ai ? `${ai.provider} ${ai.fastModel}` : 'nobody (no AI key)'}, wicket alerts ${pusher ? 'on' : 'off (no VAPID keys)'}`);
 let nextBallAt = Date.now();
 let nextCleanAt = Date.now();
 

@@ -11,7 +11,7 @@ import { pushRoutes } from './routes/push.js';
 
 // Builds the server without starting it, so tests can call it directly.
 // The notifier carries "something new" nudges between servers (Redis); tests can leave it out.
-// ai is the Claude client from @krikbuzz/ai, or null to run without AI.
+// ai is from createAi() in @krikbuzz/ai (OpenRouter or Anthropic), or null to run without AI.
 // moderate decides whether a chat message may be shown (see moderation.js).
 export function buildApp({
   db, config, logger = false, notifier = null, ai = null,

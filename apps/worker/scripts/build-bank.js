@@ -4,7 +4,8 @@
 //   node --env-file=.env apps/worker/scripts/build-bank.js --matches 2   just the next two
 //   node --env-file=.env apps/worker/scripts/build-bank.js --dry-run     count, don't call
 //
-// Needs DATABASE_URL, SIM_SEED (and SIM_LIBRARY if not 100) and ANTHROPIC_API_KEY. Run it on
+// Needs DATABASE_URL, SIM_SEED (and SIM_LIBRARY if not 100) and an AI key (OPENROUTER_API_KEY,
+// or ANTHROPIC_API_KEY). Run it on
 // the server, where the seed lives: the balls are worked out here from the seed, so the bank
 // is never in the repo, and nobody can read the matches to come from it.
 //
@@ -28,7 +29,7 @@ const AT_ONCE = 4; // calls in flight
 const sim = simulationFromEnv();
 if (!sim) throw new Error('Set SIM_SEED (the same one the worker and servers use)');
 const ai = createAi();
-if (!ai && !dryRun) throw new Error('Set ANTHROPIC_API_KEY');
+if (!ai && !dryRun) throw new Error('Set OPENROUTER_API_KEY (or ANTHROPIC_API_KEY)');
 const db = createPool(process.env.DATABASE_URL);
 
 // Every ball of one library match, played out from the seed, with its slot.
@@ -99,7 +100,7 @@ async function writeBatch(items) {
       }
     }
     if (checkLine(text, item.ball)) continue; // belt and braces: never save a line that fails
-    rows.push({ slot: item.ball.slot, fingerprint: item.fingerprint, text, model: ai.fastModel });
+    rows.push({ slot: item.ball.slot, fingerprint: item.fingerprint, text, model: `${ai.provider}:${ai.fastModel}` });
   }
   const added = await saveBankLines(db, rows); // not "saved += await ...": the four loops would race
   saved += added;

@@ -1,17 +1,16 @@
-import Anthropic from '@anthropic-ai/sdk';
 import { describeBall, howOut, squads } from '@krikbuzz/engine';
 import { lineProblem } from './check.js';
 import { NOT_IN_THE_DATA, unknownNumbers } from './facts.js';
+import { ANTHROPIC_DEFAULT_FAST_MODEL, ANTHROPIC_DEFAULT_MODEL, anthropicProvider, providerFromEnv } from './providers.js';
 
 // The three AI jobs: a commentary line per ball, answers to fans' questions, and chat moderation.
 // Every job fails loudly (throws) and the caller has a plain fallback, so the AI being slow,
 // down or out of budget never stops the match, the chat or the page.
 
 export const REFUSAL = 'I can only answer from this match’s live data, and it doesn’t tell me that.';
-export const DEFAULT_MODEL = 'claude-opus-5-6';
-// The many small jobs (commentary lines, chat checks, innings summaries) use the fast, low-cost
-// model. Most commentary is written once, ahead, for the seeded match library (build-bank.js).
-export const DEFAULT_FAST_MODEL = 'claude-haiku-5-5';
+// The many small jobs (commentary lines, chat checks, innings summaries) are "fast": no
+// reasoning, on the fast model. Most commentary is written once, ahead, for the seeded match
+// library (build-bank.js). Which provider and models: see providers.js.
 const FAST_JOBS = new Set(['commentary', 'moderation', 'summary']);
 
 export class AiUnavailable extends Error {}
@@ -64,50 +63,26 @@ export function shownReason(reason) {
   return odd ? DEFAULT_REASON : text;
 }
 
-// Returns null when no API key is set: the app then runs without AI.
-// client and allowCall can be swapped in tests. allowCall(kind) is the daily spending cap.
-export function createAi({
-  apiKey = process.env.ANTHROPIC_API_KEY,
-  model = process.env.AI_MODEL || DEFAULT_MODEL,
-  fastModel = process.env.AI_FAST_MODEL || DEFAULT_FAST_MODEL,
-  client = apiKey ? new Anthropic({ apiKey }) : null,
-  allowCall = async () => true,
-} = {}) {
-  if (!client) return null;
+// Returns null when no AI key is set: the app then runs without AI.
+// The provider comes from the environment (providers.js) unless one is passed in. Tests pass
+// a stand-in provider, or client (a stand-in Anthropic client). allowCall(kind) is the daily cap.
+export function createAi({ client = null, provider = null, model = null, fastModel = null, allowCall = async () => true } = {}) {
+  let setup;
+  if (provider) setup = { provider, model, fastModel: fastModel ?? model };
+  else if (client) setup = { provider: anthropicProvider({ client }), model: model ?? ANTHROPIC_DEFAULT_MODEL, fastModel: fastModel ?? ANTHROPIC_DEFAULT_FAST_MODEL };
+  else setup = providerFromEnv();
+  if (!setup) return null;
+  ({ provider, model, fastModel } = setup);
 
   async function call(kind, { system, prompt, schema = null, maxTokens, timeoutMs, retries = 0 }) {
     if (!(await allowCall(kind))) throw new AiUnavailable('The daily AI limit is used up');
-    const jobModel = FAST_JOBS.has(kind) ? fastModel : model;
-    const haiku = jobModel.startsWith('claude-haiku');
-    const response = await client.beta.messages.create(
-      {
-        model: jobModel,
-        max_tokens: maxTokens,
-        // If the model declines a request, the API retries it on a suitable fallback model.
-        // Haiku has no server-side fallback (the option is refused), so a decline there is
-        // thrown below and the caller's plain fallback is used.
-        ...(!haiku && { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }),
-        // These jobs are short and simple. On Haiku, thinking is switched off (allowed at low
-        // effort), so a line costs only its few output tokens.
-        ...(haiku && { thinking: { type: 'disabled' } }),
-        system,
-        messages: [{ role: 'user', content: prompt }],
-        // Short, simple jobs: low effort keeps them fast and cheap.
-        output_config: { effort: 'low', ...(schema && { format: { type: 'json_schema', schema } }) },
-      },
-      { timeout: timeoutMs, maxRetries: retries },
-    );
-    // Anything but a normal finish (refused, cut off, broke the schema) is thrown away.
-    if (response.stop_reason !== 'end_turn') throw new Error(`The AI stopped early: ${response.stop_reason}`);
-    const text = response.content
-      .filter((block) => block.type === 'text')
-      .map((block) => block.text)
-      .join('')
-      .trim();
+    const fast = FAST_JOBS.has(kind);
+    const text = await provider.send({ model: fast ? fastModel : model, system, prompt, schema, maxTokens, timeoutMs, retries, fast });
     return schema ? JSON.parse(text) : text;
   }
 
   return {
+    provider: provider.name,
     model,
     fastModel,
 
